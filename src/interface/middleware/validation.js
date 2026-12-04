@@ -1,9 +1,14 @@
-
 const ValidationError = require('../../common/exception/validation-error');
 
-function validationMiddleware(schema) {
+function validationMiddleware(schema, source = 'body') {
+  const allowedSources = ['body', 'query', 'params'];
+
+  if (!allowedSources.includes(source)) {
+    throw new Error(`VALIDATION.INVALID_SOURCE: ${source}`);
+  }
+
   return function (req, res, next) {
-    const { error, value } = schema.validate(req.body, {
+    const { error, value } = schema.validate(req[source], {
       abortEarly: false,
       convert: true,
     });
@@ -16,9 +21,22 @@ function validationMiddleware(schema) {
       return next(new ValidationError(message));
     }
 
-    req.body = value;
+    if (source === 'body') {
+      req.body = value;
+    } else {
+      // Pertahankan object req.query / req.params yang disediakan Express.
+      Object.assign(req[source], value);
+    }
+
+    req.validated = req.validated || {};
+    req.validated[source] = value;
+
+    if (source === 'body') {
+      req.body = value;
+    }
 
     next();
+
   };
 }
 

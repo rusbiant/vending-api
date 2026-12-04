@@ -45,31 +45,36 @@ class PlanogramController {
    * GET /api/planogram
    */
   async getAllPlanogram(req, res, next) {
-    try {
-      const result = await this.getAllPlanogramUseCase.execute({
-        kioskId: req.query.kioskId,
-        status: req.query.status,
-        search: req.query.search,
-      });
+  try {
+    const query = req.validated?.query || req.query;
 
-      return res.status(200).json(
-        ApiResponse.success(
-          result,
-          'Get planograms successfully'
-        )
-      );
-    } catch (error) {
-      next(error);
-    }
+    const result = await this.getAllPlanogramUseCase.execute({
+      kioskId: query.kioskId,
+      status: query.status,
+      search: query.search,
+    });
+
+    return res.status(200).json(
+      ApiResponse.success(
+        result,
+        'Get planograms successfully'
+      )
+    );
+  } catch (error) {
+    next(error);
   }
+}
 
   /**
    * GET /api/planogram/:planogramId
    */
   async getPlanogramById(req, res, next) {
     try {
+
+      const params = req.validated?.params || req.params;
+
       const result = await this.getPlanogramByIdUseCase.execute(
-        req.params.planogramId
+        params.planogramId
       );
 
       return res.status(200).json(
@@ -88,8 +93,10 @@ class PlanogramController {
    */
   async getActivePlanogram(req, res, next) {
     try {
+      const params = req.validated?.params || req.params;
+
       const result = await this.getActivePlanogramUseCase.execute(
-        req.params.kioskId
+        params.kioskId
       );
 
       const data = {
@@ -118,10 +125,12 @@ class PlanogramController {
    */
   async updateInventory(req, res, next) {
     try {
+      const params = req.validated?.params || req.params;
+
       const result =
         await this.updatePlanogramInventoryUseCase.execute({
-          planogramId: req.params.planogramId,
-          columnNumber: req.params.columnNumber,
+          planogramId: params.planogramId,
+          columnNumber: params.columnNumber,
           inventory: req.body.inventory,
         });
 
