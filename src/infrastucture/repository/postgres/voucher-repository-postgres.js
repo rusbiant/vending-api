@@ -238,21 +238,31 @@ class VoucherRepositoryPostgres extends VoucherRepository {
 
       // 9. Update nominal transaksi.
       //    transaction_status tetap pending.
+      // 9. Tentukan metode pembayaran akhir.
+      // Voucher penuh: tidak memerlukan pembayaran Midtrans.
+      // Voucher parsial: sisa tagihan dibayar melalui Midtrans.
       const paymentStatus =
         newRemainingCents === 0 ? 'paid' : 'pending';
 
+      const paymentMethod =
+        newRemainingCents === 0 ? 'voucher' : 'midtrans';
+
+      // transaction_status tetap pending karena dispensing
+      // belum dimulai.
       const updatedTransactionResult = await client.query(
         `UPDATE pandora.transaction
          SET
            voucher_amount = $1,
            remaining_amount = $2,
-           payment_status = $3,
+           payment_method = $3,
+           payment_status = $4,
            updated_at = CURRENT_TIMESTAMP
-         WHERE trans_id = $4
+         WHERE trans_id = $5
          RETURNING *`,
         [
           this.fromCents(newVoucherCents),
           this.fromCents(newRemainingCents),
+          paymentMethod,
           paymentStatus,
           transId,
         ]
