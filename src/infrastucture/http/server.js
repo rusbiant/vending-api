@@ -7,12 +7,14 @@ const {
   productController,
   planogramController,
   transactionController,
+  eventController,
 } = require('../container');
 
 const kioskRoutes = require('../../interface/http/api/kiosk');
 const productRoutes = require('../../interface/http/api/product');
 const planogramRoutes = require('../../interface/http/api/planogram');
 const transactionRoutes = require('../../interface/http/api/transaction');
+const eventRoutes = require('../../interface/http/api/event');
 
 const errorHandler = require('../../interface/middleware/error-handler');
 const multerError = require('../../interface/middleware/multer-error');
@@ -59,7 +61,7 @@ app.use('/api/kiosk', kioskRoutes(kioskController));
 app.use('/api/product', productRoutes(productController));
 app.use('/api/planogram', planogramRoutes(planogramController));
 app.use('/api/transaction', transactionRoutes(transactionController));
-
+app.use('/api/event', eventRoutes(eventController));
 // 404
 app.use((req, res) => {
   res.status(404).json({

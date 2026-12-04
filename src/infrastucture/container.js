@@ -6,6 +6,7 @@ const KioskRepositoryPostgres = require('./repository/postgres/kiosk-repository-
 const ProductRepositoryPostgres = require('./repository/postgres/product-repository-postgres');
 const PlanogramRepositoryPostgres = require('./repository/postgres/planogram-repository-postgres');
 const TransactionRepositoryPostgres = require('./repository/postgres/transaction-repository-postgres');
+const VoucherRepositoryPostgres = require('./repository/postgres/voucher-repository-postgres');
 
 // Kiosk UseCases
 const CreateKioskUseCase = require('../application/usecase/kiosk/create-kiosk-usecase');
@@ -33,18 +34,22 @@ const CreateTransactionUseCase = require('../application/usecase/transaction/cre
 const GetTransactionByIdUseCase = require('../application/usecase/transaction/get-transaction-by-id-usecase');
 const RecordDispensingReportUseCase = require('../application/usecase/transaction/record-dispensing-report-usecase');
 
+// Voucher UseCases
+const RedeemVoucherUseCase = require('../application/usecase/voucher/redeem-voucher-usecase');
 
 // Controllers
 const KioskController = require('../interface/http/api/kiosk/controller');
 const ProductController = require('../interface/http/api/product/controller');
 const PlanogramController = require('../interface/http/api/planogram/controller');
 const TransactionController = require('../interface/http/api/transaction/controller');
+const EventController = require('../interface/http/api/event/controller');
 
 // Repository Instances
 const kioskRepository = new KioskRepositoryPostgres();
 const productRepository = new ProductRepositoryPostgres();
 const planogramRepository = new PlanogramRepositoryPostgres();
 const transactionRepository = new TransactionRepositoryPostgres();
+const voucherRepository = new VoucherRepositoryPostgres();
 
 // Storage
 const r2Storage = new R2Storage();
@@ -127,6 +132,11 @@ const recordDispensingReportUseCase =
     transactionRepository,
   });
 
+  // Voucher UseCase Instances
+  const redeemVoucherUseCase = new RedeemVoucherUseCase({
+    voucherRepository,
+  });
+
 // Controller Instances
 const transactionController = new TransactionController({
   createTransactionUseCase,
@@ -158,12 +168,17 @@ const planogramController = new PlanogramController({
   updatePlanogramInventoryUseCase,
 });
 
+const eventController = new EventController({
+  redeemVoucherUseCase,
+});
+
 module.exports = {
   // Repositories
   kioskRepository,
   productRepository,
   planogramRepository,
   transactionRepository,
+  voucherRepository,
 
   // Storage
   r2Storage,
@@ -194,9 +209,13 @@ module.exports = {
   getTransactionByIdUseCase,
   recordDispensingReportUseCase,
 
+  // Voucher UseCases
+  redeemVoucherUseCase,
+
   // Controllers
   kioskController,
   productController,
   planogramController,
   transactionController,
+  eventController,
 };
