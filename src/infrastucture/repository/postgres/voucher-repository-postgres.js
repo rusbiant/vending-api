@@ -69,13 +69,14 @@ class VoucherRepositoryPostgres extends VoucherRepository {
       //    mengubah nominal transaksi secara bersamaan.
       const transactionResult = await client.query(
         `SELECT
-           t.*,
-           k.machine_id
-         FROM pandora.transaction t
-         INNER JOIN pandora.kiosk k
-           ON k.kiosk_id = t.kiosk_id
-         WHERE t.trans_id = $1
-         FOR UPDATE OF t`,
+            t.*,
+            k.machine_id,
+            k.payment_method AS kiosk_payment_methods
+            FROM pandora.transaction t
+            INNER JOIN pandora.kiosk k
+            ON k.kiosk_id = t.kiosk_id
+            WHERE t.trans_id = $1
+            FOR UPDATE OF t`,
         [transId]
       );
 
@@ -89,6 +90,15 @@ class VoucherRepositoryPostgres extends VoucherRepository {
       if (transaction.machine_id !== machineId) {
         throw new ConflictError(
           'TRANSACTION.MACHINE_MISMATCH'
+        );
+      }
+
+      const kioskPaymentMethods =
+        transaction.kiosk_payment_methods || {};
+
+        if (kioskPaymentMethods.voucher !== true) {
+        throw new ConflictError(
+            'VOUCHER.NOT_AVAILABLE_FOR_KIOSK'
         );
       }
 
@@ -191,6 +201,15 @@ class VoucherRepositoryPostgres extends VoucherRepository {
 
       const newRemainingCents =
         remainingCents - appliedCents;
+
+        if (
+            newRemainingCents > 0 &&
+            kioskPaymentMethods.midtrans !== true
+            ) {
+            throw new ConflictError(
+                'TRANSACTION.MIDTRANS_NOT_AVAILABLE'
+            );
+        }
 
       if (
         newVoucherCents + newRemainingCents !== totalCents
