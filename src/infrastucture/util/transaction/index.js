@@ -2,8 +2,18 @@
 const mapTransactionDetailDBToModel = (row) => {
   if (!row) return null;
 
+  const dispensedQuantity = Number(
+    row.dispensed_quantity || 0,
+  );
+
+  const failedQuantity = Number(
+    row.failed_quantity || 0,
+  );
+
   return {
-    transactionDetailId: Number(row.transaction_detail_id),
+    transactionDetailId: Number(
+      row.transaction_detail_id,
+    ),
     transId: row.trans_id,
     columnNumber: Number(row.column_number),
     skuId: row.sku_id,
@@ -13,8 +23,11 @@ const mapTransactionDetailDBToModel = (row) => {
     subtotal: Number(row.subtotal),
 
     dispensingStatus: row.dispensing_status,
-    dispensedQuantity: Number(row.dispensed_quantity || 0),
-    reportedQuantity: Number(row.reported_quantity || 0),
+    dispensedQuantity,
+    failedQuantity,
+    reportedQuantity:
+      dispensedQuantity + failedQuantity,
+
     dispensingAt: row.dispensing_at,
     dispensingMessage: row.dispensing_message,
 

@@ -1,6 +1,11 @@
 
 const pool = require('../../database/postgres');
 
+const {
+  NotFoundError,
+  ConflictError,
+} = require('../../../common/exception');
+
 const TransactionRepository = require(
   '../../../domain/transaction/transaction-repository'
 );
@@ -217,13 +222,19 @@ class TransactionRepositoryPostgres extends TransactionRepository {
         subtotal: Number(item.subtotal),
         dispensingStatus: item.dispensing_status,
         dispensedQuantity: Number(
-          item.dispensed_quantity || 0
+        item.dispensed_quantity || 0,
         ),
+        failedQuantity: Number(
+        item.failed_quantity || 0,
+        ),
+        reportedQuantity:
+        Number(item.dispensed_quantity || 0) +
+        Number(item.failed_quantity || 0),
         dispensingAt: item.dispensing_at,
         dispensingMessage: item.dispensing_message,
-      })),
+     })),
     };
-  }
+    }
 
   async updateStatus(transId, transactionStatus) {
     const result = await this.pool.query(
@@ -237,6 +248,285 @@ class TransactionRepositoryPostgres extends TransactionRepository {
     );
 
     return result.rows[0] || null;
+  }
+
+  async recordDispensingReport({
+    transId,
+    machineId,
+    columnNumber,
+    skuId,
+    success,
+    message = null,
+    }) {
+    const client = await this.pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        // 1. Lock transaction.
+        const transactionResult = await client.query(
+        `SELECT
+            t.trans_id,
+            t.kiosk_id,
+            t.planogram_id,
+            t.payment_status,
+            t.transaction_status,
+            k.machine_id
+        FROM pandora.transaction t
+        INNER JOIN pandora.kiosk k
+            ON k.kiosk_id = t.kiosk_id
+        WHERE t.trans_id = $1
+        FOR UPDATE OF t`,
+        [transId],
+        );
+
+        if (transactionResult.rowCount === 0) {
+        throw new NotFoundError('TRANSACTION.NOT_FOUND');
+        }
+
+        const transaction = transactionResult.rows[0];
+
+        // 2. Pastikan laporan berasal dari mesin transaksi.
+        if (transaction.machine_id !== machineId) {
+        throw new ConflictError(
+            'TRANSACTION.MACHINE_MISMATCH',
+        );
+        }
+
+        // 3. Transaksi harus sudah dibayar.
+        if (transaction.payment_status !== 'paid') {
+        throw new ConflictError(
+            'TRANSACTION.PAYMENT_NOT_COMPLETED',
+        );
+        }
+
+        if (
+        !['pending', 'processing'].includes(
+            transaction.transaction_status,
+        )
+        ) {
+        throw new ConflictError(
+            'TRANSACTION.NOT_AVAILABLE_FOR_DISPENSING',
+        );
+        }
+
+        // 4. Lock detail berdasarkan kolom transaksi.
+        const detailResult = await client.query(
+        `SELECT *
+        FROM pandora.transaction_detail
+        WHERE trans_id = $1
+            AND column_number = $2
+        FOR UPDATE`,
+        [transId, columnNumber],
+        );
+
+        if (detailResult.rowCount === 0) {
+        throw new NotFoundError(
+            'TRANSACTION.DETAIL_NOT_FOUND',
+        );
+        }
+
+        const detail = detailResult.rows[0];
+
+        if (detail.sku_id !== skuId) {
+        throw new ConflictError(
+            'TRANSACTION.PRODUCT_MISMATCH',
+        );
+        }
+
+        const quantity = Number(detail.quantity);
+        const currentDispensed = Number(
+        detail.dispensed_quantity,
+        );
+        const currentFailed = Number(
+        detail.failed_quantity,
+        );
+
+        const reportedQuantity =
+        currentDispensed + currentFailed;
+
+        // 5. Satu laporan hanya untuk satu unit.
+        if (reportedQuantity >= quantity) {
+        throw new ConflictError(
+            'TRANSACTION.DISPENSING_REPORT_LIMIT_REACHED',
+        );
+        }
+
+        let inventory = null;
+
+        // 6. Kurangi inventory hanya jika berhasil
+        //    dan transaksi menggunakan snapshot Planogram.
+        if (success && transaction.planogram_id !== null) {
+        const inventoryResult = await client.query(
+            `UPDATE pandora.planogram_detail pd
+            SET
+            inventory = pd.inventory - 1,
+            updated_at = CURRENT_TIMESTAMP
+            FROM pandora.planogram pg
+            WHERE pd.planogram_id = pg.planogram_id
+            AND pg.planogram_id = $1
+            AND pg.kiosk_id = $2
+            AND pg.status = 'active'
+            AND pd.column_number = $3
+            AND pd.sku_id = $4
+            AND pd.inventory > 0
+            RETURNING pd.inventory`,
+            [
+            transaction.planogram_id,
+            transaction.kiosk_id,
+            columnNumber,
+            skuId,
+            ],
+        );
+
+        if (inventoryResult.rowCount === 0) {
+            throw new ConflictError(
+            'PLANOGRAM.INVENTORY_NOT_AVAILABLE_OR_PLANOGRAM_CHANGED',
+            );
+        }
+
+        inventory = Number(
+            inventoryResult.rows[0].inventory,
+        );
+        }
+
+        // 7. Hitung jumlah sukses dan gagal setelah laporan.
+        const newDispensed =
+        currentDispensed + (success ? 1 : 0);
+
+        const newFailed =
+        currentFailed + (success ? 0 : 1);
+
+        const newReported = newDispensed + newFailed;
+
+        let dispensingStatus = 'processing';
+
+        if (newReported === quantity) {
+        if (newDispensed === quantity) {
+            dispensingStatus = 'completed';
+        } else if (newDispensed === 0) {
+            dispensingStatus = 'failed';
+        } else {
+            dispensingStatus = 'partially_completed';
+        }
+        }
+
+        // 8. Update transaction detail.
+        const updatedDetailResult = await client.query(
+        `UPDATE pandora.transaction_detail
+        SET
+            dispensed_quantity = $1,
+            failed_quantity = $2,
+            dispensing_status = $3,
+            dispensing_at = CURRENT_TIMESTAMP,
+            dispensing_message = CASE
+            WHEN $4::boolean = FALSE THEN $5
+            ELSE dispensing_message
+            END
+        WHERE transaction_detail_id = $6
+        RETURNING *`,
+        [
+            newDispensed,
+            newFailed,
+            dispensingStatus,
+            success,
+            message,
+            detail.transaction_detail_id,
+        ],
+        );
+
+        // 9. Hitung progres seluruh transaction detail.
+        const aggregateResult = await client.query(
+        `SELECT
+            COALESCE(SUM(quantity), 0)::INTEGER AS total_quantity,
+            COALESCE(SUM(dispensed_quantity), 0)::INTEGER
+            AS total_dispensed,
+            COALESCE(SUM(failed_quantity), 0)::INTEGER
+            AS total_failed
+        FROM pandora.transaction_detail
+        WHERE trans_id = $1`,
+        [transId],
+        );
+
+        const aggregate = aggregateResult.rows[0];
+
+        const totalQuantity = Number(
+        aggregate.total_quantity,
+        );
+
+        const totalDispensed = Number(
+        aggregate.total_dispensed,
+        );
+
+        const totalFailed = Number(
+        aggregate.total_failed,
+        );
+
+        const totalReported =
+        totalDispensed + totalFailed;
+
+        let transactionStatus = 'pending';
+
+        if (totalReported > 0 && totalReported < totalQuantity) {
+        transactionStatus = 'processing';
+        } else if (totalReported === totalQuantity) {
+        if (totalDispensed === totalQuantity) {
+            transactionStatus = 'completed';
+        } else if (totalDispensed === 0) {
+            transactionStatus = 'failed';
+        } else {
+            transactionStatus = 'partially_completed';
+        }
+        }
+
+        // 10. Update transaction header.
+        await client.query(
+        `UPDATE pandora.transaction
+        SET
+            transaction_status = $1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE trans_id = $2`,
+        [transactionStatus, transId],
+        );
+
+        const updatedDetail = updatedDetailResult.rows[0];
+
+        await client.query('COMMIT');
+
+        return {
+        transId,
+        columnNumber: Number(updatedDetail.column_number),
+        skuId: updatedDetail.sku_id,
+
+        quantity,
+
+        success,
+        dispensingStatus: updatedDetail.dispensing_status,
+        dispensedQuantity: Number(
+            updatedDetail.dispensed_quantity,
+        ),
+        failedQuantity: Number(
+            updatedDetail.failed_quantity,
+        ),
+        reportedQuantity: newReported,
+
+        transactionStatus,
+
+        inventory,
+        message: updatedDetail.dispensing_message,
+        dispensingAt: updatedDetail.dispensing_at,
+        };
+    } catch (error) {
+        try {
+        await client.query('ROLLBACK');
+        } catch (rollbackError) {
+        // Pertahankan error utama.
+        }
+
+        throw error;
+    } finally {
+        client.release();
+    }
   }
 }
 

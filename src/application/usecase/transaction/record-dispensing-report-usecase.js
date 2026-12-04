@@ -1,3 +1,6 @@
+const {
+  ValidationError,
+} = require('../../../common/exception');
 
 class RecordDispensingReportUseCase {
   constructor({ transactionRepository }) {
@@ -19,39 +22,51 @@ class RecordDispensingReportUseCase {
 
   validateRequest(data) {
     if (!data || typeof data !== 'object') {
-      throw new Error('TRANSACTION.INVALID_REQUEST');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_REQUEST',
+      );
     }
 
     if (
       typeof data.transId !== 'string' ||
       !data.transId.trim()
     ) {
-      throw new Error('TRANSACTION.INVALID_TRANSACTION_ID');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_TRANSACTION_ID',
+      );
     }
 
     if (
       typeof data.machineId !== 'string' ||
       !data.machineId.trim()
     ) {
-      throw new Error('TRANSACTION.INVALID_MACHINE_ID');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_MACHINE_ID',
+      );
     }
 
     if (
-      !Number.isInteger(Number(data.columnNumber)) ||
+      !Number.isSafeInteger(Number(data.columnNumber)) ||
       Number(data.columnNumber) < 1
     ) {
-      throw new Error('TRANSACTION.INVALID_COLUMN_NUMBER');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_COLUMN_NUMBER',
+      );
     }
 
     if (
       typeof data.skuId !== 'string' ||
       !data.skuId.trim()
     ) {
-      throw new Error('TRANSACTION.INVALID_SKU_ID');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_SKU_ID',
+      );
     }
 
     if (typeof data.success !== 'boolean') {
-      throw new Error('TRANSACTION.INVALID_DISPENSE_STATUS');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_DISPENSE_STATUS',
+      );
     }
 
     if (
@@ -59,7 +74,9 @@ class RecordDispensingReportUseCase {
       data.message !== null &&
       typeof data.message !== 'string'
     ) {
-      throw new Error('TRANSACTION.INVALID_DISPENSE_MESSAGE');
+      throw new ValidationError(
+        'TRANSACTION.INVALID_DISPENSE_MESSAGE',
+      );
     }
   }
 }

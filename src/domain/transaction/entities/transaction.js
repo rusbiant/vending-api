@@ -25,6 +25,8 @@ class Transaction {
   }
 
   validate() {
+    const paymentMethods = ['midtrans', 'voucher'];
+
     if (!this.transId) {
       throw new Error('Transaction ID is required');
     }
@@ -37,7 +39,7 @@ class Transaction {
       throw new Error('Invalid transaction amount');
     }
 
-    if (this.paymentMethod !== 'voucher') {
+    if (!paymentMethods.includes(this.paymentMethod)) {
       throw new Error('Unsupported payment method');
     }
 
@@ -51,6 +53,14 @@ class Transaction {
       this.remainingAmount > this.totalAmount
     ) {
       throw new Error('Invalid remaining amount');
+    }
+
+    if (
+      Math.round(
+        (this.voucherAmount + this.remainingAmount) * 100,
+      ) !== Math.round(this.totalAmount * 100)
+    ) {
+      throw new Error('Invalid transaction payment amounts');
     }
 
     const paymentStatuses = [
