@@ -1,3 +1,4 @@
+
 const { NotFoundError } = require('../../../common/exception');
 
 class CreateTransactionUseCase {
@@ -26,7 +27,7 @@ class CreateTransactionUseCase {
       throw new NotFoundError('KIOSK.NOT_FOUND');
     }
 
-    // 2. Validasi metode pembayaran dari konfigurasi kiosk.
+    // 2. Validasi metode pembayaran.
     const paymentMethods = kiosk.paymentMethod || {};
 
     if (paymentMethods[paymentMethod] !== true) {
@@ -35,19 +36,23 @@ class CreateTransactionUseCase {
       );
     }
 
-    // 3. Ambil planogram aktif.
-    const planogram = await this.planogramRepository.findActiveByKiosk(
-      kiosk.kioskId
-    );
+    // 3. Cari planogram aktif.
+    // Planogram tidak wajib tersedia.
+    const planogram =
+      await this.planogramRepository.findActiveByKiosk(
+        kiosk.kioskId
+      );
 
-    if (!planogram) {
-      throw new NotFoundError('PLANOGRAM.NOT_FOUND');
-    }
+    const hasActivePlanogram = Boolean(planogram);
 
-    // 4. Validasi produk berdasarkan kolom planogram.
+    // Simpan ID planogram sebagai snapshot referensi.
+    const planogramId = hasActivePlanogram
+      ? planogram.planogramId
+      : null;
+
     const detailsByColumn = new Map(
-      planogram.details.map((detail) => [
-        detail.columnNumber,
+      (planogram?.details || []).map((detail) => [
+        Number(detail.columnNumber),
         detail,
       ])
     );
@@ -57,9 +62,11 @@ class CreateTransactionUseCase {
 
     let totalCents = 0;
 
+    // 4. Validasi dan buat snapshot transaction detail.
     for (const item of data.items) {
       const columnNumber = Number(item.columnNumber);
       const quantity = Number(item.quantity);
+      const skuId = item.skuId.trim();
 
       if (
         !Number.isInteger(columnNumber) ||
@@ -87,31 +94,69 @@ class CreateTransactionUseCase {
 
       requestedColumns.add(columnNumber);
 
-      const planogramDetail = detailsByColumn.get(
-        columnNumber
-      );
+      let productName;
+      let price;
 
-      if (!planogramDetail) {
-        throw new Error(
-          'TRANSACTION.COLUMN_NOT_FOUND'
-        );
+      if (hasActivePlanogram) {
+        // ==========================================
+        // MODE 1: BACKEND PLANOGRAM
+        // ==========================================
+
+        const planogramDetail =
+          detailsByColumn.get(columnNumber);
+
+        if (!planogramDetail) {
+          throw new Error(
+            'TRANSACTION.COLUMN_NOT_FOUND'
+          );
+        }
+
+        if (planogramDetail.skuId !== skuId) {
+          throw new Error(
+            'TRANSACTION.PRODUCT_MISMATCH'
+          );
+        }
+
+        if (
+          quantity > Number(planogramDetail.inventory)
+        ) {
+          throw new Error(
+            'TRANSACTION.INSUFFICIENT_INVENTORY'
+          );
+        }
+
+        // Abaikan productName dan price dari mesin.
+        productName = planogramDetail.productName;
+        price = planogramDetail.price;
+      } else {
+        // ==========================================
+        // MODE 2: MACHINE SNAPSHOT
+        // ==========================================
+
+        if (
+          typeof item.productName !== 'string' ||
+          !item.productName.trim()
+        ) {
+          throw new Error(
+            'TRANSACTION.INVALID_PRODUCT_NAME'
+          );
+        }
+
+        if (
+          item.price === undefined ||
+          item.price === null
+        ) {
+          throw new Error(
+            'TRANSACTION.INVALID_PRICE'
+          );
+        }
+
+        // Gunakan data produk yang dikirim mesin.
+        productName = item.productName.trim();
+        price = item.price;
       }
 
-      if (planogramDetail.skuId !== item.skuId) {
-        throw new Error(
-          'TRANSACTION.PRODUCT_MISMATCH'
-        );
-      }
-
-      if (quantity > planogramDetail.inventory) {
-        throw new Error(
-          'TRANSACTION.INSUFFICIENT_INVENTORY'
-        );
-      }
-
-      const priceCents = this.toCents(
-        planogramDetail.price
-      );
+      const priceCents = this.toCents(price);
 
       const subtotalCents = priceCents * quantity;
 
@@ -123,28 +168,27 @@ class CreateTransactionUseCase {
 
       totalCents += subtotalCents;
 
+      if (!Number.isSafeInteger(totalCents)) {
+        throw new Error(
+          'TRANSACTION.INVALID_TOTAL_AMOUNT'
+        );
+      }
+
       transactionDetails.push({
         columnNumber,
-        skuId: planogramDetail.skuId,
-        productName: planogramDetail.productName,
+        skuId,
+        productName,
         price: this.fromCents(priceCents),
         quantity,
         subtotal: this.fromCents(subtotalCents),
       });
     }
 
-    if (!Number.isSafeInteger(totalCents)) {
-      throw new Error(
-        'TRANSACTION.INVALID_TOTAL_AMOUNT'
-      );
-    }
-
     // 5. Simpan transaksi.
-    // Repository bertanggung jawab membuat transId,
-    // sequence, dan menyimpan header + detail secara atomik.
     return this.transactionRepository.create({
       machineId,
       kioskId: kiosk.kioskId,
+      planogramId,
       paymentMethod,
       totalAmount: this.fromCents(totalCents),
       paymentStatus: 'pending',
@@ -164,7 +208,9 @@ class CreateTransactionUseCase {
       typeof data.machineId !== 'string' ||
       !data.machineId.trim()
     ) {
-      throw new Error('TRANSACTION.INVALID_MACHINE_ID');
+      throw new Error(
+        'TRANSACTION.INVALID_MACHINE_ID'
+      );
     }
 
     if (
@@ -176,7 +222,10 @@ class CreateTransactionUseCase {
       );
     }
 
-    if (!Array.isArray(data.items) || data.items.length === 0) {
+    if (
+      !Array.isArray(data.items) ||
+      data.items.length === 0
+    ) {
       throw new Error('TRANSACTION.ITEMS_REQUIRED');
     }
 
@@ -186,7 +235,9 @@ class CreateTransactionUseCase {
         typeof item.skuId !== 'string' ||
         !item.skuId.trim()
       ) {
-        throw new Error('TRANSACTION.INVALID_SKU_ID');
+        throw new Error(
+          'TRANSACTION.INVALID_SKU_ID'
+        );
       }
 
       if (
@@ -203,8 +254,13 @@ class CreateTransactionUseCase {
   toCents(value) {
     const amount = Number(value);
 
-    if (!Number.isFinite(amount) || amount < 0) {
-      throw new Error('TRANSACTION.INVALID_PRICE');
+    if (
+      !Number.isFinite(amount) ||
+      amount < 0
+    ) {
+      throw new Error(
+        'TRANSACTION.INVALID_PRICE'
+      );
     }
 
     return Math.round(amount * 100);

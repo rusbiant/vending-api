@@ -10,6 +10,11 @@ class TransactionRepository {
   async updateStatus(transId, transactionStatus) {
     throw new Error('Method updateStatus() must be implemented');
  }
+
+  async recordDispensingReport(data) {
+    throw new Error('Method recordDispensingReport() must be implemented');
+  }
+  
 }
 
 module.exports = TransactionRepository;

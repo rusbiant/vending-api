@@ -30,11 +30,15 @@ const UpdatePlanogramInventoryUseCase = require('../application/usecase/planogra
 
 // Transaction UseCases
 const CreateTransactionUseCase = require('../application/usecase/transaction/create-transaction-usecase');
+const GetTransactionByIdUseCase = require('../application/usecase/transaction/get-transaction-by-id-usecase');
+const RecordDispensingReportUseCase = require('../application/usecase/transaction/record-dispensing-report-usecase');
+
 
 // Controllers
 const KioskController = require('../interface/http/api/kiosk/controller');
 const ProductController = require('../interface/http/api/product/controller');
 const PlanogramController = require('../interface/http/api/planogram/controller');
+const TransactionController = require('../interface/http/api/transaction/controller');
 
 // Repository Instances
 const kioskRepository = new KioskRepositoryPostgres();
@@ -113,7 +117,23 @@ const createTransactionUseCase = new CreateTransactionUseCase({
   transactionRepository,
 });
 
+const getTransactionByIdUseCase = new GetTransactionByIdUseCase({
+  transactionRepository,
+});
+
+const recordDispensingReportUseCase =
+  new RecordDispensingReportUseCase({
+    kioskRepository,
+    transactionRepository,
+  });
+
 // Controller Instances
+const transactionController = new TransactionController({
+  createTransactionUseCase,
+  getTransactionByIdUseCase,
+  recordDispensingReportUseCase,
+});
+
 const kioskController = new KioskController({
   createKioskUseCase,
   getAllKioskUseCase,
@@ -171,9 +191,12 @@ module.exports = {
 
   // Transaction UseCases
   createTransactionUseCase,
+  getTransactionByIdUseCase,
+  recordDispensingReportUseCase,
 
   // Controllers
   kioskController,
   productController,
   planogramController,
+  transactionController,
 };

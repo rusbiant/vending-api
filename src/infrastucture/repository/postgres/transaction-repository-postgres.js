@@ -1,5 +1,9 @@
+
 const pool = require('../../database/postgres');
-const TransactionRepository = require('../../../domain/transaction/transaction-repository');
+
+const TransactionRepository = require(
+  '../../../domain/transaction/transaction-repository'
+);
 
 class TransactionRepositoryPostgres extends TransactionRepository {
   constructor(database = pool) {
@@ -68,24 +72,30 @@ class TransactionRepositoryPostgres extends TransactionRepository {
         `INSERT INTO pandora.transaction (
           trans_id,
           kiosk_id,
+          planogram_id,
           total_amount,
           payment_method,
           payment_status,
-          transaction_status
+          transaction_status,
+          voucher_amount,
+          remaining_amount
         )
-        VALUES ($1, $2, $3, $4, $5, $6)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING *`,
         [
           transId,
           data.kioskId,
+          data.planogramId ?? null,
           data.totalAmount,
           data.paymentMethod,
           data.paymentStatus || 'pending',
           data.transactionStatus || 'pending',
+          data.voucherAmount ?? 0,
+          data.remainingAmount ?? data.totalAmount,
         ]
       );
 
-      // Simpan transaction details.
+      // Simpan transaction details sebagai snapshot.
       const savedDetails = [];
 
       for (const item of data.items) {
@@ -117,18 +127,22 @@ class TransactionRepositoryPostgres extends TransactionRepository {
 
       await client.query('COMMIT');
 
+      const transaction = transactionResult.rows[0];
+
       return {
-        transId,
-        kioskId: data.kioskId,
+        transId: transaction.trans_id,
+        kioskId: transaction.kiosk_id,
         machineId: data.machineId,
-        totalAmount: Number(
-          transactionResult.rows[0].total_amount
-        ),
-        paymentMethod: transactionResult.rows[0].payment_method,
-        paymentStatus: transactionResult.rows[0].payment_status,
-        transactionStatus:
-          transactionResult.rows[0].transaction_status,
-        createdAt: transactionResult.rows[0].created_at,
+        planogramId: transaction.planogram_id === null
+          ? null
+          : Number(transaction.planogram_id),
+        totalAmount: Number(transaction.total_amount),
+        paymentMethod: transaction.payment_method,
+        paymentStatus: transaction.payment_status,
+        transactionStatus: transaction.transaction_status,
+        voucherAmount: Number(transaction.voucher_amount),
+        remainingAmount: Number(transaction.remaining_amount),
+        createdAt: transaction.created_at,
         items: savedDetails.map((item) => ({
           transactionDetailId: Number(
             item.transaction_detail_id
@@ -180,10 +194,15 @@ class TransactionRepositoryPostgres extends TransactionRepository {
     return {
       transId: transaction.trans_id,
       kioskId: transaction.kiosk_id,
+      planogramId: transaction.planogram_id === null
+        ? null
+        : Number(transaction.planogram_id),
       totalAmount: Number(transaction.total_amount),
       paymentMethod: transaction.payment_method,
       paymentStatus: transaction.payment_status,
       transactionStatus: transaction.transaction_status,
+      voucherAmount: Number(transaction.voucher_amount),
+      remainingAmount: Number(transaction.remaining_amount),
       createdAt: transaction.created_at,
       updatedAt: transaction.updated_at,
       items: detailResult.rows.map((item) => ({
@@ -196,6 +215,12 @@ class TransactionRepositoryPostgres extends TransactionRepository {
         price: Number(item.price),
         quantity: Number(item.quantity),
         subtotal: Number(item.subtotal),
+        dispensingStatus: item.dispensing_status,
+        dispensedQuantity: Number(
+          item.dispensed_quantity || 0
+        ),
+        dispensingAt: item.dispensing_at,
+        dispensingMessage: item.dispensing_message,
       })),
     };
   }

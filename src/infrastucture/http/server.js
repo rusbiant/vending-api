@@ -2,11 +2,17 @@
 const express = require('express');
 const cors = require('cors');
 
-const { kioskController, productController, planogramController } = require('../container');
+const { 
+  kioskController,
+  productController,
+  planogramController,
+  transactionController,
+} = require('../container');
 
 const kioskRoutes = require('../../interface/http/api/kiosk');
 const productRoutes = require('../../interface/http/api/product');
 const planogramRoutes = require('../../interface/http/api/planogram');
+const transactionRoutes = require('../../interface/http/api/transaction');
 
 const errorHandler = require('../../interface/middleware/error-handler');
 const multerError = require('../../interface/middleware/multer-error');
@@ -52,6 +58,7 @@ app.get('/health', (req, res) => {
 app.use('/api/kiosk', kioskRoutes(kioskController));
 app.use('/api/product', productRoutes(productController));
 app.use('/api/planogram', planogramRoutes(planogramController));
+app.use('/api/transaction', transactionRoutes(transactionController));
 
 // 404
 app.use((req, res) => {
