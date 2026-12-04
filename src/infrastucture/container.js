@@ -1,0 +1,179 @@
+
+const R2Storage = require('./storage/r2-storage');
+
+// Repositories
+const KioskRepositoryPostgres = require('./repository/postgres/kiosk-repository-postgres');
+const ProductRepositoryPostgres = require('./repository/postgres/product-repository-postgres');
+const PlanogramRepositoryPostgres = require('./repository/postgres/planogram-repository-postgres');
+const TransactionRepositoryPostgres = require('./repository/postgres/transaction-repository-postgres');
+
+// Kiosk UseCases
+const CreateKioskUseCase = require('../application/usecase/kiosk/create-kiosk-usecase');
+const GetAllKioskUseCase = require('../application/usecase/kiosk/get-all-kiosk-usecase');
+const UpdateKioskPlanogramTemplateUseCase = require('../application/usecase/kiosk/update-kiosk-template-planogram-usecase');
+const GetKioskTemplatePlanogramUseCase = require('../application/usecase/kiosk/get-kiosk-template-planogram-usecase');
+
+// Product UseCases
+const CreateProductUseCase = require('../application/usecase/product/create-product-usecase');
+const GetAllProductUseCase = require('../application/usecase/product/get-all-product-usecase');
+const GetProductBySkuUseCase = require('../application/usecase/product/get-product-by-sku-usecase');
+const GetProductImageUseCase = require('../application/usecase/product/get-product-image-usecase');
+const UpdateProductUseCase = require('../application/usecase/product/update-product-usecase');
+const DeleteProductUseCase = require('../application/usecase/product/delete-product-usecase');
+
+// Planogram UseCases
+const CreatePlanogramUseCase = require('../application/usecase/planogram/create-planogram-usecase');
+const GetAllPlanogramUseCase = require('../application/usecase/planogram/get-all-planogram-usecase');
+const GetPlanogramByIdUseCase = require('../application/usecase/planogram/get-planogram-by-id-usecase');
+const GetActivePlanogramUseCase = require('../application/usecase/planogram/get-active-planogram-usecase');
+const UpdatePlanogramInventoryUseCase = require('../application/usecase/planogram/update-planogram-inventory-usecase');
+
+// Transaction UseCases
+const CreateTransactionUseCase = require('../application/usecase/transaction/create-transaction-usecase');
+
+// Controllers
+const KioskController = require('../interface/http/api/kiosk/controller');
+const ProductController = require('../interface/http/api/product/controller');
+const PlanogramController = require('../interface/http/api/planogram/controller');
+
+// Repository Instances
+const kioskRepository = new KioskRepositoryPostgres();
+const productRepository = new ProductRepositoryPostgres();
+const planogramRepository = new PlanogramRepositoryPostgres();
+const transactionRepository = new TransactionRepositoryPostgres();
+
+// Storage
+const r2Storage = new R2Storage();
+
+// Kiosk UseCase Instances
+const createKioskUseCase = new CreateKioskUseCase(kioskRepository);
+const getAllKioskUseCase = new GetAllKioskUseCase(kioskRepository);
+const updateKioskTemplatePlanogramUseCase =
+  new UpdateKioskPlanogramTemplateUseCase(kioskRepository);
+const getKioskTemplatePlanogramUseCase =
+  new GetKioskTemplatePlanogramUseCase(kioskRepository);
+
+// Product UseCase Instances
+const createProductUseCase = new CreateProductUseCase({
+  productRepository,
+  storage: r2Storage,
+});
+
+const getAllProductUseCase = new GetAllProductUseCase({
+  productRepository,
+});
+
+const getProductBySkuUseCase = new GetProductBySkuUseCase({
+  productRepository,
+});
+
+const getProductImageUseCase = new GetProductImageUseCase({
+  productRepository,
+  r2Storage,
+});
+
+const updateProductUseCase = new UpdateProductUseCase({
+  productRepository,
+  r2Storage,
+});
+
+const deleteProductUseCase = new DeleteProductUseCase({
+  productRepository,
+  r2Storage,
+});
+
+// Planogram UseCase Instances
+const createPlanogramUseCase = new CreatePlanogramUseCase({
+  planogramRepository,
+  kioskRepository,
+  productRepository,
+});
+
+const getAllPlanogramUseCase = new GetAllPlanogramUseCase({
+  planogramRepository,
+});
+
+const getPlanogramByIdUseCase = new GetPlanogramByIdUseCase({
+  planogramRepository,
+});
+
+const getActivePlanogramUseCase = new GetActivePlanogramUseCase({
+  planogramRepository,
+});
+
+const updatePlanogramInventoryUseCase =
+  new UpdatePlanogramInventoryUseCase({
+    planogramRepository,
+  });
+
+// Transaction UseCase Instances
+const createTransactionUseCase = new CreateTransactionUseCase({
+  kioskRepository,
+  planogramRepository,
+  transactionRepository,
+});
+
+// Controller Instances
+const kioskController = new KioskController({
+  createKioskUseCase,
+  getAllKioskUseCase,
+  updateKioskTemplatePlanogramUseCase,
+  getKioskTemplatePlanogramUseCase,
+});
+
+const productController = new ProductController({
+  createProductUseCase,
+  getAllProductUseCase,
+  getProductBySkuUseCase,
+  getProductImageUseCase,
+  updateProductUseCase,
+  deleteProductUseCase,
+});
+
+const planogramController = new PlanogramController({
+  createPlanogramUseCase,
+  getAllPlanogramUseCase,
+  getPlanogramByIdUseCase,
+  getActivePlanogramUseCase,
+  updatePlanogramInventoryUseCase,
+});
+
+module.exports = {
+  // Repositories
+  kioskRepository,
+  productRepository,
+  planogramRepository,
+  transactionRepository,
+
+  // Storage
+  r2Storage,
+
+  // Kiosk UseCases
+  createKioskUseCase,
+  getAllKioskUseCase,
+  updateKioskTemplatePlanogramUseCase,
+  getKioskTemplatePlanogramUseCase,
+
+  // Product UseCases
+  createProductUseCase,
+  getAllProductUseCase,
+  getProductBySkuUseCase,
+  getProductImageUseCase,
+  updateProductUseCase,
+  deleteProductUseCase,
+
+  // Planogram UseCases
+  createPlanogramUseCase,
+  getAllPlanogramUseCase,
+  getPlanogramByIdUseCase,
+  getActivePlanogramUseCase,
+  updatePlanogramInventoryUseCase,
+
+  // Transaction UseCases
+  createTransactionUseCase,
+
+  // Controllers
+  kioskController,
+  productController,
+  planogramController,
+};
