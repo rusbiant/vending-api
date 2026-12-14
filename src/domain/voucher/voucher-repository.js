@@ -1,4 +1,8 @@
 class VoucherRepository {
+   async generate(data) {
+    throw new Error('Method generate() must be implemented');
+  }
+  
   async redeem(data) {
     throw new Error('Method redeem() must be implemented');
   }

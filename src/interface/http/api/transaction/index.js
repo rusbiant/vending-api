@@ -10,20 +10,10 @@ const {
 function transactionRoutes(controller) {
   const router = express.Router();
 
-  router.post(
-    '/',
-    validationMiddleware(createTransactionSchema),
-    controller.createTransaction
-  );
-
+  router.post('/', validationMiddleware(createTransactionSchema), controller.createTransaction);
   router.get('/:transId', controller.getTransactionById);
-
-  router.post(
-    '/:transId/dispense-report',
-    validationMiddleware(dispenseReportSchema),
-    controller.recordDispensingReport
-  );
-
+  router.post('/:transId/dispense-report', validationMiddleware(dispenseReportSchema), controller.recordDispensingReport);
+  
   return router;
 }
 

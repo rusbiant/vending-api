@@ -14,15 +14,10 @@ class TransactionController {
       getTransactionByIdUseCase;
 
     this.createTransaction = this.createTransaction.bind(this);
-    this.recordDispensingReport =
-      this.recordDispensingReport.bind(this);
-    this.getTransactionById =
-      this.getTransactionById.bind(this);
+    this.recordDispensingReport = this.recordDispensingReport.bind(this);
+    this.getTransactionById = this.getTransactionById.bind(this);
   }
 
-  /**
-   * POST /api/transaction
-   */
   async createTransaction(req, res, next) {
     try {
       const result =

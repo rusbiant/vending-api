@@ -35,6 +35,7 @@ const GetTransactionByIdUseCase = require('../application/usecase/transaction/ge
 const RecordDispensingReportUseCase = require('../application/usecase/transaction/record-dispensing-report-usecase');
 
 // Voucher UseCases
+const GenerateVoucherUseCase = require('../application/usecase/voucher/generate-voucher-usecase');
 const RedeemVoucherUseCase = require('../application/usecase/voucher/redeem-voucher-usecase');
 
 // Controllers
@@ -136,6 +137,9 @@ const recordDispensingReportUseCase =
   const redeemVoucherUseCase = new RedeemVoucherUseCase({
     voucherRepository,
   });
+  const generateVoucherUseCase = new GenerateVoucherUseCase({
+    voucherRepository,
+  });
 
 // Controller Instances
 const transactionController = new TransactionController({
@@ -169,7 +173,7 @@ const planogramController = new PlanogramController({
 });
 
 const eventController = new EventController({
-  redeemVoucherUseCase,
+  redeemVoucherUseCase, generateVoucherUseCase
 });
 
 module.exports = {
@@ -211,6 +215,7 @@ module.exports = {
 
   // Voucher UseCases
   redeemVoucherUseCase,
+  generateVoucherUseCase,
 
   // Controllers
   kioskController,

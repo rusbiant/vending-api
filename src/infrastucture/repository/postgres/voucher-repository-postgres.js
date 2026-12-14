@@ -1,5 +1,6 @@
 
 const pool = require('../../database/postgres');
+const { randomBytes } = require('node:crypto');
 
 const VoucherRepository = require('../../../domain/voucher/voucher-repository');
 
@@ -27,6 +28,145 @@ class VoucherRepositoryPostgres extends VoucherRepository {
   fromCents(value) {
     return value / 100;
   }
+
+
+  generateCode(prefix = '') {
+    // 96-bit random value, encoded as uppercase hexadecimal.
+    const randomPart = randomBytes(12)
+      .toString('hex')
+      .toUpperCase();
+
+    return prefix
+      ? `${prefix}-${randomPart}`
+      : randomPart;
+  }
+
+  async lockActiveVoucherGroup(client, voucherGroupId) {
+    const result = await client.query(
+      `SELECT
+         voucher_group_id,
+         status
+       FROM pandora.voucher_group
+       WHERE voucher_group_id = $1
+       FOR UPDATE`,
+      [voucherGroupId]
+    );
+
+    if (result.rowCount === 0) {
+      throw new NotFoundError(
+        'VOUCHER_GROUP.NOT_FOUND'
+      );
+    }
+
+    if (result.rows[0].status !== 'active') {
+      throw new ConflictError(
+        'VOUCHER_GROUP.INACTIVE'
+      );
+    }
+  }
+
+  mapGeneratedVoucher(row) {
+    return {
+      voucherId: Number(row.voucher_id),
+      voucherGroupId: Number(row.voucher_group_id),
+      voucherCode: row.voucher_code,
+      amount: Number(row.amount),
+      status: row.status,
+      expiredAt: row.expired_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  async generate({
+    voucherGroupId,
+    prefix = '',
+    expiredAt = null,
+    denominations,
+  }) {
+    const client = await this.pool.connect();
+    const generatedVouchers = [];
+
+    try {
+      await client.query('BEGIN');
+
+      // Pastikan group tersedia dan masih aktif.
+      // Row lock juga mencegah perubahan status group
+      // berlangsung bersamaan dengan proses generate.
+      await this.lockActiveVoucherGroup(
+        client,
+        voucherGroupId
+      );
+
+      for (const denomination of denominations) {
+        for (
+          let index = 0;
+          index < denomination.quantity;
+          index += 1
+        ) {
+          let insertedVoucher = null;
+
+          // Retry jika terjadi collision kode voucher.
+          for (let attempt = 0; attempt < 5; attempt += 1) {
+            const voucherCode = this.generateCode(prefix);
+
+            const result = await client.query(
+              `INSERT INTO pandora.voucher (
+                 voucher_group_id,
+                 voucher_code,
+                 amount,
+                 status,
+                 expired_at
+               )
+               VALUES ($1, $2, $3, 'active', $4)
+               ON CONFLICT (voucher_code) DO NOTHING
+               RETURNING *`,
+              [
+                voucherGroupId,
+                voucherCode,
+                denomination.amount,
+                expiredAt,
+              ]
+            );
+
+            if (result.rowCount > 0) {
+              insertedVoucher = result.rows[0];
+              break;
+            }
+          }
+
+          if (!insertedVoucher) {
+            throw new ConflictError(
+              'VOUCHER.CODE_GENERATION_FAILED'
+            );
+          }
+
+          generatedVouchers.push(
+            this.mapGeneratedVoucher(insertedVoucher)
+          );
+        }
+      }
+
+      await client.query('COMMIT');
+
+      return {
+        voucherGroupId,
+        totalGenerated: generatedVouchers.length,
+        vouchers: generatedVouchers,
+      };
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        // Pertahankan error utama.
+      }
+
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
 
   async findByCode(voucherCode) {
     const result = await this.pool.query(
@@ -155,7 +295,7 @@ class VoucherRepositoryPostgres extends VoucherRepository {
       );
 
       if (voucherResult.rowCount === 0) {
-        throw new NotFoundError('VOUCHER.NOT_FOUND');
+        throw new NotFoundError('Voucher Not Valid');
       }
 
       const voucher = voucherResult.rows[0];
