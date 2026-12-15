@@ -1,4 +1,3 @@
-
 const mapTransactionDetailDBToModel = (row) => {
   if (!row) return null;
 
@@ -40,10 +39,15 @@ const mapTransactionDBToModel = (row, items = []) => {
 
   return {
     transId: row.trans_id,
+
     kioskId: row.kiosk_id,
-    planogramId: row.planogram_id
-      ? Number(row.planogram_id)
-      : null,
+    kioskName: row.kiosk_name || null,
+    machineId: row.machine_id,
+
+    planogramId:
+      row.planogram_id !== null
+        ? Number(row.planogram_id)
+        : null,
 
     totalAmount: Number(row.total_amount),
     paymentMethod: row.payment_method,

@@ -44,6 +44,22 @@ class TransactionRepository {
   async recordDispensingReport(data) {
     throw new Error('Method recordDispensingReport() must be implemented');
   }
+
+  async findByKioskId(kioskId) {
+    throw new Error(
+      'Method findByKioskId() must be implemented'
+    );
+  }
+
+  async findAll() {
+    throw new Error(
+      'Method findAll() must be implemented'
+    );
+  }
+
+  async findAllForExport(filters) {
+    throw new Error('Method findAllForExport() must be implemented');
+  }
 }
 
 module.exports = TransactionRepository;

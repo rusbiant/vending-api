@@ -2,13 +2,21 @@
 const pool = require('../../database/postgres');
 
 const {
+  mapTransactionDBToModel,
+  mapTransactionDetailDBToModel,
+} = require('../../util/transaction');
+
+const {
   NotFoundError,
   ConflictError,
+  ValidationError,
 } = require('../../../common/exception');
 
 const TransactionRepository = require(
   '../../../domain/transaction/transaction-repository'
 );
+
+const EXPORT_MAX_ROWS = 50000;
 
 class TransactionRepositoryPostgres extends TransactionRepository {
   constructor(database = pool) {
@@ -528,6 +536,240 @@ class TransactionRepositoryPostgres extends TransactionRepository {
         client.release();
     }
   }
+
+  async findByKioskId(kioskId) {
+    // Pastikan Kiosk tersedia.
+    const kioskResult = await this.pool.query(
+      `SELECT kiosk_id, machine_id
+      FROM pandora.kiosk
+      WHERE kiosk_id = $1
+      LIMIT 1`,
+      [kioskId]
+    );
+
+    if (kioskResult.rowCount === 0) {
+      throw new NotFoundError('KIOSK.NOT_FOUND');
+    }
+
+    const kiosk = kioskResult.rows[0];
+
+    // Ambil seluruh transaksi milik Kiosk.
+    const transactionResult = await this.pool.query(
+      `SELECT *
+      FROM pandora.transaction
+      WHERE kiosk_id = $1
+      ORDER BY created_at DESC`,
+      [kioskId]
+    );
+
+    if (transactionResult.rowCount === 0) {
+      return [];
+    }
+
+    const transactions = transactionResult.rows;
+    const transIds = transactions.map((item) => item.trans_id);
+
+    // Ambil seluruh detail transaksi sekaligus.
+    const detailResult = await this.pool.query(
+      `SELECT *
+      FROM pandora.transaction_detail
+      WHERE trans_id = ANY($1::varchar[])
+      ORDER BY trans_id, column_number ASC`,
+      [transIds]
+    );
+
+    // Kelompokkan detail berdasarkan trans_id.
+    const detailsMap = new Map();
+
+    for (const item of detailResult.rows) {
+      if (!detailsMap.has(item.trans_id)) {
+        detailsMap.set(item.trans_id, []);
+      }
+
+      detailsMap.get(item.trans_id).push({
+        transactionDetailId: Number(
+          item.transaction_detail_id
+        ),
+        columnNumber: Number(item.column_number),
+        skuId: item.sku_id,
+        productName: item.product_name,
+        price: Number(item.price),
+        quantity: Number(item.quantity),
+        subtotal: Number(item.subtotal),
+        dispensingStatus: item.dispensing_status,
+        dispensedQuantity: Number(
+          item.dispensed_quantity || 0
+        ),
+        failedQuantity: Number(
+          item.failed_quantity || 0
+        ),
+        reportedQuantity:
+          Number(item.dispensed_quantity || 0) +
+          Number(item.failed_quantity || 0),
+        dispensingAt: item.dispensing_at,
+        dispensingMessage: item.dispensing_message,
+      });
+    }
+
+    return transactions.map((transaction) => ({
+      transId: transaction.trans_id,
+      kioskId: transaction.kiosk_id,
+      machineId: kiosk.machine_id,
+      planogramId:
+        transaction.planogram_id === null
+          ? null
+          : Number(transaction.planogram_id),
+      totalAmount: Number(transaction.total_amount),
+      paymentMethod: transaction.payment_method,
+      paymentStatus: transaction.payment_status,
+      transactionStatus: transaction.transaction_status,
+      voucherAmount: Number(transaction.voucher_amount),
+      remainingAmount: Number(transaction.remaining_amount),
+      createdAt: transaction.created_at,
+      updatedAt: transaction.updated_at,
+      items: detailsMap.get(transaction.trans_id) || [],
+    }));
+  }
+
+  async findAll() {
+    const transactionResult = await this.pool.query(
+      `SELECT
+        t.*,
+        k.kiosk_name
+      FROM pandora.transaction t
+      LEFT JOIN pandora.kiosk k
+        ON k.kiosk_id = t.kiosk_id
+      ORDER BY t.created_at DESC`,
+    );
+
+    if (transactionResult.rowCount === 0) {
+      return [];
+    }
+
+    const transactions = transactionResult.rows;
+    const transIds = transactions.map((item) => item.trans_id);
+
+    // Ambil seluruh detail transaksi sekaligus.
+    const detailResult = await this.pool.query(
+      `SELECT *
+      FROM pandora.transaction_detail
+      WHERE trans_id = ANY($1::varchar[])
+      ORDER BY trans_id, column_number ASC`,
+      [transIds],
+    );
+
+    // Kelompokkan detail berdasarkan trans_id.
+    const detailsMap = new Map();
+
+    for (const item of detailResult.rows) {
+      if (!detailsMap.has(item.trans_id)) {
+        detailsMap.set(item.trans_id, []);
+      }
+
+      detailsMap.get(item.trans_id).push(item);   // <- tanpa mapTransactionDetailDBToModel
+    }
+
+    // Mapping transaksi beserta detail.
+    return transactions.map((transaction) =>
+      mapTransactionDBToModel(
+        transaction,
+        detailsMap.get(transaction.trans_id) || [],
+      ),
+    );
+  }
+
+  async findAllForExport({ from, to, kioskId, paymentMethod, transactionStatus }) {
+    const params = [from, to];
+    const conditions = [
+      't.created_at >= $1::date',
+      "t.created_at < ($2::date + INTERVAL '1 day')",
+      "t.payment_status IN ('paid', 'settlement')",   // <- tetap, bukan parameter
+    ];
+
+    if (kioskId) {
+      params.push(kioskId);
+      conditions.push(`t.kiosk_id = $${params.length}`);
+    }
+
+    if (paymentMethod) {
+      params.push(paymentMethod);
+      conditions.push(`t.payment_method = $${params.length}`);
+    }
+
+    if (transactionStatus) {
+      params.push(transactionStatus);
+      conditions.push(`t.transaction_status = $${params.length}`);
+    }
+
+    params.push(EXPORT_MAX_ROWS + 1);
+
+    const result = await this.pool.query(
+      `SELECT
+         t.trans_id,
+         to_char(t.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at_text,
+         k.machine_id, k.kiosk_name, k.location,
+         t.payment_method, t.payment_status, t.transaction_status,
+         t.total_amount, t.voucher_amount, t.remaining_amount,
+         d.column_number, d.sku_id, d.product_name, d.price, d.quantity,
+         d.subtotal, d.dispensed_quantity, d.failed_quantity,
+         d.dispensing_status, d.dispensing_message
+       FROM pandora.transaction t
+       INNER JOIN pandora.kiosk k ON k.kiosk_id = t.kiosk_id
+       LEFT JOIN pandora.transaction_detail d ON d.trans_id = t.trans_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY t.created_at ASC, t.trans_id ASC, d.column_number ASC
+       LIMIT $${params.length}`,
+      params,
+    );
+
+    if (result.rowCount > EXPORT_MAX_ROWS) {
+      throw new ValidationError(
+        `Export exceeds ${EXPORT_MAX_ROWS} rows, please narrow the date range or filters`,
+      );
+    }
+
+    const byTransId = new Map();
+
+    for (const row of result.rows) {
+      let trx = byTransId.get(row.trans_id);
+
+      if (!trx) {
+        trx = {
+          transId: row.trans_id,
+          createdAt: row.created_at_text,
+          machineId: row.machine_id,
+          kioskName: row.kiosk_name,
+          location: row.location,
+          paymentMethod: row.payment_method,
+          paymentStatus: row.payment_status,
+          transactionStatus: row.transaction_status,
+          totalAmount: Number(row.total_amount),
+          voucherAmount: Number(row.voucher_amount),
+          remainingAmount: Number(row.remaining_amount),
+          items: [],
+        };
+        byTransId.set(row.trans_id, trx);
+      }
+
+      if (row.column_number !== null) {
+        trx.items.push({
+          columnNumber: Number(row.column_number),
+          skuId: row.sku_id,
+          productName: row.product_name,
+          price: Number(row.price),
+          quantity: Number(row.quantity),
+          subtotal: Number(row.subtotal),
+          dispensedQuantity: Number(row.dispensed_quantity),
+          failedQuantity: Number(row.failed_quantity),
+          dispensingStatus: row.dispensing_status,
+          dispensingMessage: row.dispensing_message,
+        });
+      }
+    }
+
+    return [...byTransId.values()];
+  }
+
 }
 
 module.exports = TransactionRepositoryPostgres;

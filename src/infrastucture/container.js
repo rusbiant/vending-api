@@ -1,5 +1,6 @@
 
 const R2Storage = require('./storage/r2-storage');
+const TransactionExcelExporter = require('./export/transaction-excel-exporter');
 
 // Repositories
 const KioskRepositoryPostgres = require('./repository/postgres/kiosk-repository-postgres');
@@ -34,6 +35,9 @@ const UpdatePlanogramInventoryUseCase = require('../application/usecase/planogra
 const CreateTransactionUseCase = require('../application/usecase/transaction/create-transaction-usecase');
 const GetTransactionByIdUseCase = require('../application/usecase/transaction/get-transaction-by-id-usecase');
 const RecordDispensingReportUseCase = require('../application/usecase/transaction/record-dispensing-report-usecase');
+const GetTransactionByKioskIdUseCase = require('../application/usecase/transaction/get-transaction-by-kiosk-id-usecase');
+const GetAllTransactionUseCase = require('../application/usecase/transaction/get-all-transaction-usecase');
+const ExportTransactionsUseCase = require('../application/usecase/transaction/export-transaction-usecase');
 
 // Voucher UseCases
 const GenerateVoucherUseCase = require('../application/usecase/voucher/generate-voucher-usecase');
@@ -147,19 +151,27 @@ const getTransactionByIdUseCase = new GetTransactionByIdUseCase({
   transactionRepository,
 });
 
-const recordDispensingReportUseCase =
-  new RecordDispensingReportUseCase({
-    kioskRepository,
-    transactionRepository,
-  });
+const getTransactionByKioskIdUseCase = new GetTransactionByKioskIdUseCase({
+  transactionRepository,
+});
+
+const getAllTransactionUseCase = new GetAllTransactionUseCase({
+  transactionRepository,
+});
+
+const recordDispensingReportUseCase = new RecordDispensingReportUseCase({
+  kioskRepository,
+  transactionRepository,
+});
+
+const exportTransactionsUseCase = new ExportTransactionsUseCase({
+  transactionRepository,
+  excelExporter: new TransactionExcelExporter(),
+});
 
   // Voucher UseCase Instances
-  const redeemVoucherUseCase = new RedeemVoucherUseCase({
-    voucherRepository,
-  });
-  const generateVoucherUseCase = new GenerateVoucherUseCase({
-    voucherRepository,
-  });
+const redeemVoucherUseCase = new RedeemVoucherUseCase({ voucherRepository });
+const generateVoucherUseCase = new GenerateVoucherUseCase({ voucherRepository });
 
 const createVoucherGroupUseCase =
   new CreateVoucherGroupUseCase({
@@ -198,7 +210,10 @@ const voucherGroupController = new VoucherGroupController({
 const transactionController = new TransactionController({
   createTransactionUseCase,
   getTransactionByIdUseCase,
+  getAllTransactionUseCase,
+  getTransactionByKioskIdUseCase,
   recordDispensingReportUseCase,
+  exportTransactionsUseCase
 });
 
 const kioskController = new KioskController({
@@ -265,7 +280,10 @@ module.exports = {
   // Transaction UseCases
   createTransactionUseCase,
   getTransactionByIdUseCase,
+  getAllTransactionUseCase,
+  getTransactionByKioskIdUseCase,
   recordDispensingReportUseCase,
+  exportTransactionsUseCase,
 
   // Voucher UseCases
   redeemVoucherUseCase,

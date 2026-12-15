@@ -26,8 +26,32 @@ const dispenseReportSchema = Joi.object({
   message: Joi.string().trim().max(500).allow('', null).optional(),
 });
 
+const dateOnly = Joi.string()
+  .pattern(/^\d{4}-\d{2}-\d{2}$/)
+  .custom((value, helpers) => {
+    const d = new Date(`${value}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value
+      ? helpers.error('any.invalid')
+      : value;
+  })
+  .messages({
+    'string.pattern.base': '{{#label}} must be in YYYY-MM-DD format',
+    'any.invalid': '{{#label}} is not a valid date',
+  });
+
+const exportTransactionSchema = Joi.object({
+  from: dateOnly.required(),
+  to: dateOnly.required(),
+  kioskId: Joi.string().trim().max(50).optional(),
+  paymentMethod: Joi.string().trim().max(50).optional(),
+  paymentStatus: Joi.string().trim().max(30).optional(),
+  transactionStatus: Joi.string().trim().max(30).optional(),
+});
+
 module.exports = {
   createTransactionSchema,
   dispenseReportSchema,
+  exportTransactionSchema,
 };
+
 
