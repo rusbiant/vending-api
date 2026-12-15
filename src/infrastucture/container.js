@@ -7,6 +7,7 @@ const ProductRepositoryPostgres = require('./repository/postgres/product-reposit
 const PlanogramRepositoryPostgres = require('./repository/postgres/planogram-repository-postgres');
 const TransactionRepositoryPostgres = require('./repository/postgres/transaction-repository-postgres');
 const VoucherRepositoryPostgres = require('./repository/postgres/voucher-repository-postgres');
+const VoucherGroupRepositoryPostgres = require('./repository/postgres/voucher-group-repository-postgres');
 
 // Kiosk UseCases
 const CreateKioskUseCase = require('../application/usecase/kiosk/create-kiosk-usecase');
@@ -38,12 +39,30 @@ const RecordDispensingReportUseCase = require('../application/usecase/transactio
 const GenerateVoucherUseCase = require('../application/usecase/voucher/generate-voucher-usecase');
 const RedeemVoucherUseCase = require('../application/usecase/voucher/redeem-voucher-usecase');
 
+// Voucher Group UseCases
+const CreateVoucherGroupUseCase = require(
+  '../application/usecase/voucher-group/create-voucher-group-usecase'
+);
+const GetAllVoucherGroupUseCase = require(
+  '../application/usecase/voucher-group/get-all-voucher-group-usecase'
+);
+const GetVoucherGroupByIdUseCase = require(
+  '../application/usecase/voucher-group/get-voucher-group-by-id-usecase'
+);
+const UpdateVoucherGroupUseCase = require(
+  '../application/usecase/voucher-group/update-voucher-group-usecase'
+);
+const UpdateVoucherGroupStatusUseCase = require(
+  '../application/usecase/voucher-group/update-voucher-group-status-usecase'
+);
+
 // Controllers
 const KioskController = require('../interface/http/api/kiosk/controller');
 const ProductController = require('../interface/http/api/product/controller');
 const PlanogramController = require('../interface/http/api/planogram/controller');
 const TransactionController = require('../interface/http/api/transaction/controller');
 const EventController = require('../interface/http/api/event/controller');
+const VoucherGroupController = require('../interface/http/api/voucher-group/controller');
 
 // Repository Instances
 const kioskRepository = new KioskRepositoryPostgres();
@@ -51,6 +70,7 @@ const productRepository = new ProductRepositoryPostgres();
 const planogramRepository = new PlanogramRepositoryPostgres();
 const transactionRepository = new TransactionRepositoryPostgres();
 const voucherRepository = new VoucherRepositoryPostgres();
+const voucherGroupRepository =new VoucherGroupRepositoryPostgres();
 
 // Storage
 const r2Storage = new R2Storage();
@@ -141,7 +161,40 @@ const recordDispensingReportUseCase =
     voucherRepository,
   });
 
+const createVoucherGroupUseCase =
+  new CreateVoucherGroupUseCase({
+    voucherGroupRepository,
+  });
+
+const getAllVoucherGroupUseCase =
+  new GetAllVoucherGroupUseCase({
+    voucherGroupRepository,
+  });
+
+const getVoucherGroupByIdUseCase =
+  new GetVoucherGroupByIdUseCase({
+    voucherGroupRepository,
+  });
+
+const updateVoucherGroupUseCase =
+  new UpdateVoucherGroupUseCase({
+    voucherGroupRepository,
+  });
+
+const updateVoucherGroupStatusUseCase =
+  new UpdateVoucherGroupStatusUseCase({
+    voucherGroupRepository,
+  });
+
 // Controller Instances
+const voucherGroupController = new VoucherGroupController({
+  createVoucherGroupUseCase,
+  getAllVoucherGroupUseCase,
+  getVoucherGroupByIdUseCase,
+  updateVoucherGroupUseCase,
+  updateVoucherGroupStatusUseCase,
+});
+
 const transactionController = new TransactionController({
   createTransactionUseCase,
   getTransactionByIdUseCase,
@@ -183,6 +236,7 @@ module.exports = {
   planogramRepository,
   transactionRepository,
   voucherRepository,
+  voucherGroupRepository,
 
   // Storage
   r2Storage,
@@ -217,10 +271,18 @@ module.exports = {
   redeemVoucherUseCase,
   generateVoucherUseCase,
 
+  // Voucher Group UseCases
+  createVoucherGroupUseCase,
+  getAllVoucherGroupUseCase,
+  getVoucherGroupByIdUseCase,
+  updateVoucherGroupUseCase,
+  updateVoucherGroupStatusUseCase,
+
   // Controllers
   kioskController,
   productController,
   planogramController,
   transactionController,
   eventController,
+  voucherGroupController,
 };
