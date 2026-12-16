@@ -1,0 +1,93 @@
+const ApiResponse = require('../../../../common/api-response');
+
+class UserController {
+  constructor({
+    createUserUseCase,
+    getAllUserUseCase,
+    getUserByIdUseCase,
+    updateUserUseCase,
+    updateUserStatusUseCase,
+  }) {
+    this.createUserUseCase = createUserUseCase;
+    this.getAllUserUseCase = getAllUserUseCase;
+    this.getUserByIdUseCase = getUserByIdUseCase;
+    this.updateUserUseCase = updateUserUseCase;
+    this.updateUserStatusUseCase = updateUserStatusUseCase;
+
+    this.create = this.create.bind(this);
+    this.findAll = this.findAll.bind(this);
+    this.findById = this.findById.bind(this);
+    this.update = this.update.bind(this);
+    this.updateStatus = this.updateStatus.bind(this);
+  }
+
+  async create(req, res, next) {
+    try {
+      const result = await this.createUserUseCase.execute(req.body);
+
+      return res.status(201).json(
+        ApiResponse.success(result, 'User created successfully')
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async findAll(req, res, next) {
+    try {
+      const result = await this.getAllUserUseCase.execute();
+
+      return res.status(200).json(
+        ApiResponse.success(result, 'Users retrieved successfully')
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async findById(req, res, next) {
+    try {
+      const result = await this.getUserByIdUseCase.execute(
+        req.params.userId
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(result, 'User retrieved successfully')
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async update(req, res, next) {
+    try {
+      const result = await this.updateUserUseCase.execute(
+        req.params.userId,
+        req.body
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(result, 'User updated successfully')
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateStatus(req, res, next) {
+    try {
+      const result = await this.updateUserStatusUseCase.execute(
+        req.params.userId,
+        req.body.isActive
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(result, 'User status updated successfully')
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+module.exports = UserController;

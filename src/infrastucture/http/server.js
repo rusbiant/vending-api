@@ -9,6 +9,8 @@ const {
   transactionController,
   eventController,
   voucherGroupController,
+  userController,
+  authController,
 } = require('../container');
 
 const kioskRoutes = require('../../interface/http/api/kiosk');
@@ -17,6 +19,8 @@ const planogramRoutes = require('../../interface/http/api/planogram');
 const transactionRoutes = require('../../interface/http/api/transaction');
 const eventRoutes = require('../../interface/http/api/event');
 const voucherGroupRoutes = require('../../interface/http/api/voucher-group');
+const userRoutes = require('../../interface/http/api/user');
+const authRoutes = require('../../interface/http/api/auth');
 
 const errorHandler = require('../../interface/middleware/error-handler');
 const multerError = require('../../interface/middleware/multer-error');
@@ -50,6 +54,8 @@ app.get('/health', (req, res) => {
 });
 
 // API Routes
+app.use('/api/auth', authRoutes(authController));
+app.use('/api/users', userRoutes(userController));
 app.use('/api/kiosk', kioskRoutes(kioskController));
 app.use('/api/product', productRoutes(productController));
 app.use('/api/planogram', planogramRoutes(planogramController));

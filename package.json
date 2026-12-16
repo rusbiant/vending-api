@@ -8,7 +8,8 @@
     "dev": "nodemon src/app.js",
     "test": "node --test",
     "migrate": "node-pg-migrate --migrations-schema pandora --create-migrations-schema",
-    "migrate:down": "node-pg-migrate --migrations-schema pandora down"
+    "migrate:down": "node-pg-migrate --migrations-schema pandora down",
+    "admin:create": "node scripts/create-admin.js"
   },
   "keywords": [],
   "author": "",

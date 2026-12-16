@@ -9,6 +9,17 @@ const PlanogramRepositoryPostgres = require('./repository/postgres/planogram-rep
 const TransactionRepositoryPostgres = require('./repository/postgres/transaction-repository-postgres');
 const VoucherRepositoryPostgres = require('./repository/postgres/voucher-repository-postgres');
 const VoucherGroupRepositoryPostgres = require('./repository/postgres/voucher-group-repository-postgres');
+const UserRepositoryPostgres = require('./repository/postgres/user-repository-postgres');
+
+// User UseCases
+const CreateUserUseCase = require('../application/usecase/user/create-user-usecase');
+const GetAllUserUseCase = require('../application/usecase/user/get-all-user-usecase');
+const GetUserByIdUseCase = require('../application/usecase/user/get-user-by-id-usecase');
+const UpdateUserUseCase = require('../application/usecase/user/update-user-usecase');
+const UpdateUserStatusUseCase = require('../application/usecase/user/update-user-status-usecase');
+
+// Auth UseCases
+const LoginUseCase = require('../application/usecase/auth/login-usecase');
 
 // Kiosk UseCases
 const CreateKioskUseCase = require('../application/usecase/kiosk/create-kiosk-usecase');
@@ -67,6 +78,8 @@ const PlanogramController = require('../interface/http/api/planogram/controller'
 const TransactionController = require('../interface/http/api/transaction/controller');
 const EventController = require('../interface/http/api/event/controller');
 const VoucherGroupController = require('../interface/http/api/voucher-group/controller');
+const UserController = require('../interface/http/api/user/controller');
+const AuthController = require('../interface/http/api/auth/controller');
 
 // Repository Instances
 const kioskRepository = new KioskRepositoryPostgres();
@@ -75,9 +88,19 @@ const planogramRepository = new PlanogramRepositoryPostgres();
 const transactionRepository = new TransactionRepositoryPostgres();
 const voucherRepository = new VoucherRepositoryPostgres();
 const voucherGroupRepository =new VoucherGroupRepositoryPostgres();
+const userRepository = new UserRepositoryPostgres();
 
 // Storage
 const r2Storage = new R2Storage();
+
+// User UseCase Instances
+const createUserUseCase = new CreateUserUseCase({ userRepository });
+const getAllUserUseCase = new GetAllUserUseCase({ userRepository });
+const getUserByIdUseCase = new GetUserByIdUseCase({ userRepository });
+const updateUserUseCase = new UpdateUserUseCase({ userRepository });
+const updateUserStatusUseCase = new UpdateUserStatusUseCase({ userRepository });
+
+const loginUseCase = new LoginUseCase({ userRepository });
 
 // Kiosk UseCase Instances
 const createKioskUseCase = new CreateKioskUseCase(kioskRepository);
@@ -199,6 +222,19 @@ const updateVoucherGroupStatusUseCase =
   });
 
 // Controller Instances
+const userController = new UserController({
+  createUserUseCase,
+  getAllUserUseCase,
+  getUserByIdUseCase,
+  updateUserUseCase,
+  updateUserStatusUseCase,
+});
+
+const authController = new AuthController({
+  loginUseCase,
+  getUserByIdUseCase,
+});
+
 const voucherGroupController = new VoucherGroupController({
   createVoucherGroupUseCase,
   getAllVoucherGroupUseCase,
@@ -252,9 +288,20 @@ module.exports = {
   transactionRepository,
   voucherRepository,
   voucherGroupRepository,
+  userRepository,
 
   // Storage
   r2Storage,
+
+  // User
+  createUserUseCase,
+  getAllUserUseCase,
+  getUserByIdUseCase,
+  updateUserUseCase,
+  updateUserStatusUseCase,
+
+  // Auth
+  loginUseCase,
 
   // Kiosk UseCases
   createKioskUseCase,
@@ -297,6 +344,8 @@ module.exports = {
   updateVoucherGroupStatusUseCase,
 
   // Controllers
+  userController,
+  authController,
   kioskController,
   productController,
   planogramController,
