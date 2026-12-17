@@ -13,15 +13,29 @@ const {
 function userRoutes(controller) {
   const router = express.Router();
 
-  // Semua endpoint user hanya untuk admin yang sudah login.
   router.use(authentication);
-  router.use(authorize('admin'));
+  router.use(authorize('admin', 'owner'));
 
-  router.post( '/', validationMiddleware(createUserSchema), controller.create);
+  router.post(
+    '/',
+    validationMiddleware(createUserSchema),
+    controller.create
+  );
+
   router.get('/', controller.findAll);
   router.get('/:userId', controller.findById);
-  router.put('/:userId', validationMiddleware(updateUserSchema), controller.update);
-  router.patch('/:userId/status', validationMiddleware(updateUserStatusSchema), controller.updateStatus);
+
+  router.put(
+    '/:userId',
+    validationMiddleware(updateUserSchema),
+    controller.update
+  );
+
+  router.patch(
+    '/:userId/status',
+    validationMiddleware(updateUserStatusSchema),
+    controller.updateStatus
+  );
 
   return router;
 }

@@ -23,7 +23,7 @@ class UserController {
 
   async create(req, res, next) {
     try {
-      const result = await this.createUserUseCase.execute(req.body);
+      const result = await this.createUserUseCase.execute(req.body, req.user);
 
       return res.status(201).json(
         ApiResponse.success(result, 'User created successfully')
@@ -35,7 +35,7 @@ class UserController {
 
   async findAll(req, res, next) {
     try {
-      const result = await this.getAllUserUseCase.execute();
+      const result = await this.getAllUserUseCase.execute(req.user);
 
       return res.status(200).json(
         ApiResponse.success(result, 'Users retrieved successfully')
@@ -48,7 +48,8 @@ class UserController {
   async findById(req, res, next) {
     try {
       const result = await this.getUserByIdUseCase.execute(
-        req.params.userId
+        req.params.userId,
+        req.user
       );
 
       return res.status(200).json(
@@ -63,7 +64,8 @@ class UserController {
     try {
       const result = await this.updateUserUseCase.execute(
         req.params.userId,
-        req.body
+        req.body,
+        req.user
       );
 
       return res.status(200).json(
@@ -78,7 +80,8 @@ class UserController {
     try {
       const result = await this.updateUserStatusUseCase.execute(
         req.params.userId,
-        req.body.isActive
+        req.body.isActive,
+        req.user
       );
 
       return res.status(200).json(
