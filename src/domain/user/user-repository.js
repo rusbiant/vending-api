@@ -30,6 +30,10 @@ class UserRepository {
   async updateLastLogin(userId) {
     throw new Error('USER_REPOSITORY.METHOD_NOT_IMPLEMENTED');
   }
+
+  async updateGroups(userId, groupIds, actor) {
+    throw new Error('USER_REPOSITORY.METHOD_NOT_IMPLEMENTED');
+  }
 }
 
 module.exports = UserRepository;

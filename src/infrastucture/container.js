@@ -17,6 +17,7 @@ const GetAllUserUseCase = require('../application/usecase/user/get-all-user-usec
 const GetUserByIdUseCase = require('../application/usecase/user/get-user-by-id-usecase');
 const UpdateUserUseCase = require('../application/usecase/user/update-user-usecase');
 const UpdateUserStatusUseCase = require('../application/usecase/user/update-user-status-usecase');
+const UpdateUserGroupsUseCase = require('../application/usecase/user/update-user-groups-usecase');
 
 // Auth UseCases
 const LoginUseCase = require('../application/usecase/auth/login-usecase');
@@ -99,45 +100,23 @@ const getAllUserUseCase = new GetAllUserUseCase({ userRepository });
 const getUserByIdUseCase = new GetUserByIdUseCase({ userRepository });
 const updateUserUseCase = new UpdateUserUseCase({ userRepository });
 const updateUserStatusUseCase = new UpdateUserStatusUseCase({ userRepository });
+const updateUserGroupsUseCase = new UpdateUserGroupsUseCase({ userRepository });
 
 const loginUseCase = new LoginUseCase({ userRepository });
 
 // Kiosk UseCase Instances
 const createKioskUseCase = new CreateKioskUseCase(kioskRepository);
 const getAllKioskUseCase = new GetAllKioskUseCase(kioskRepository);
-const updateKioskTemplatePlanogramUseCase =
-  new UpdateKioskPlanogramTemplateUseCase(kioskRepository);
-const getKioskTemplatePlanogramUseCase =
-  new GetKioskTemplatePlanogramUseCase(kioskRepository);
+const updateKioskTemplatePlanogramUseCase = new UpdateKioskPlanogramTemplateUseCase(kioskRepository);
+const getKioskTemplatePlanogramUseCase = new GetKioskTemplatePlanogramUseCase(kioskRepository);
 
 // Product UseCase Instances
-const createProductUseCase = new CreateProductUseCase({
-  productRepository,
-  storage: r2Storage,
-});
-
-const getAllProductUseCase = new GetAllProductUseCase({
-  productRepository,
-});
-
-const getProductBySkuUseCase = new GetProductBySkuUseCase({
-  productRepository,
-});
-
-const getProductImageUseCase = new GetProductImageUseCase({
-  productRepository,
-  r2Storage,
-});
-
-const updateProductUseCase = new UpdateProductUseCase({
-  productRepository,
-  r2Storage,
-});
-
-const deleteProductUseCase = new DeleteProductUseCase({
-  productRepository,
-  r2Storage,
-});
+const createProductUseCase = new CreateProductUseCase({ productRepository, storage: r2Storage });
+const getAllProductUseCase = new GetAllProductUseCase({ productRepository });
+const getProductBySkuUseCase = new GetProductBySkuUseCase({ productRepository });
+const getProductImageUseCase = new GetProductImageUseCase({ productRepository, r2Storage });
+const updateProductUseCase = new UpdateProductUseCase({ productRepository, r2Storage });
+const deleteProductUseCase = new DeleteProductUseCase({ productRepository, r2Storage });
 
 // Planogram UseCase Instances
 const createPlanogramUseCase = new CreatePlanogramUseCase({
@@ -165,76 +144,34 @@ const updatePlanogramInventoryUseCase =
 
 // Transaction UseCase Instances
 const createTransactionUseCase = new CreateTransactionUseCase({
-  kioskRepository,
-  planogramRepository,
-  transactionRepository,
+  kioskRepository, planogramRepository, transactionRepository,
 });
-
-const getTransactionByIdUseCase = new GetTransactionByIdUseCase({
-  transactionRepository,
-});
-
-const getTransactionByKioskIdUseCase = new GetTransactionByKioskIdUseCase({
-  transactionRepository,
-});
-
-const getAllTransactionUseCase = new GetAllTransactionUseCase({
-  transactionRepository,
-});
-
+const getTransactionByIdUseCase = new GetTransactionByIdUseCase({ transactionRepository });
+const getTransactionByKioskIdUseCase = new GetTransactionByKioskIdUseCase({ transactionRepository });
+const getAllTransactionUseCase = new GetAllTransactionUseCase({ transactionRepository });
 const recordDispensingReportUseCase = new RecordDispensingReportUseCase({
-  kioskRepository,
-  transactionRepository,
+  kioskRepository, transactionRepository,
 });
-
 const exportTransactionsUseCase = new ExportTransactionsUseCase({
-  transactionRepository,
-  excelExporter: new TransactionExcelExporter(),
+  transactionRepository, excelExporter: new TransactionExcelExporter(),
 });
 
-  // Voucher UseCase Instances
+// Voucher UseCase Instances
 const redeemVoucherUseCase = new RedeemVoucherUseCase({ voucherRepository });
 const generateVoucherUseCase = new GenerateVoucherUseCase({ voucherRepository });
-
-const createVoucherGroupUseCase =
-  new CreateVoucherGroupUseCase({
-    voucherGroupRepository,
-  });
-
-const getAllVoucherGroupUseCase =
-  new GetAllVoucherGroupUseCase({
-    voucherGroupRepository,
-  });
-
-const getVoucherGroupByIdUseCase =
-  new GetVoucherGroupByIdUseCase({
-    voucherGroupRepository,
-  });
-
-const updateVoucherGroupUseCase =
-  new UpdateVoucherGroupUseCase({
-    voucherGroupRepository,
-  });
-
-const updateVoucherGroupStatusUseCase =
-  new UpdateVoucherGroupStatusUseCase({
-    voucherGroupRepository,
-  });
+const createVoucherGroupUseCase = new CreateVoucherGroupUseCase({ voucherGroupRepository });
+const getAllVoucherGroupUseCase = new GetAllVoucherGroupUseCase({ voucherGroupRepository });
+const getVoucherGroupByIdUseCase = new GetVoucherGroupByIdUseCase({ voucherGroupRepository });
+const updateVoucherGroupUseCase = new UpdateVoucherGroupUseCase({ voucherGroupRepository });
+const updateVoucherGroupStatusUseCase = new UpdateVoucherGroupStatusUseCase({ voucherGroupRepository });
 
 // Controller Instances
 const userController = new UserController({
-  createUserUseCase,
-  getAllUserUseCase,
-  getUserByIdUseCase,
-  updateUserUseCase,
-  updateUserStatusUseCase,
+  createUserUseCase, getAllUserUseCase, getUserByIdUseCase, updateUserUseCase, updateUserStatusUseCase, updateUserGroupsUseCase,
 });
-
 const authController = new AuthController({
-  loginUseCase,
-  getUserByIdUseCase,
+  loginUseCase, getUserByIdUseCase,
 });
-
 const voucherGroupController = new VoucherGroupController({
   createVoucherGroupUseCase,
   getAllVoucherGroupUseCase,
@@ -299,6 +236,7 @@ module.exports = {
   getUserByIdUseCase,
   updateUserUseCase,
   updateUserStatusUseCase,
+  updateUserGroupsUseCase,
 
   // Auth
   loginUseCase,

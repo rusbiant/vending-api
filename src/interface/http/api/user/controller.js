@@ -7,18 +7,21 @@ class UserController {
     getUserByIdUseCase,
     updateUserUseCase,
     updateUserStatusUseCase,
+    updateUserGroupsUseCase,
   }) {
     this.createUserUseCase = createUserUseCase;
     this.getAllUserUseCase = getAllUserUseCase;
     this.getUserByIdUseCase = getUserByIdUseCase;
     this.updateUserUseCase = updateUserUseCase;
     this.updateUserStatusUseCase = updateUserStatusUseCase;
+    this.updateUserGroupsUseCase = updateUserGroupsUseCase;
 
     this.create = this.create.bind(this);
     this.findAll = this.findAll.bind(this);
     this.findById = this.findById.bind(this);
     this.update = this.update.bind(this);
     this.updateStatus = this.updateStatus.bind(this);
+    this.updateGroups = this.updateGroups.bind(this);
   }
 
   async create(req, res, next) {
@@ -86,6 +89,25 @@ class UserController {
 
       return res.status(200).json(
         ApiResponse.success(result, 'User status updated successfully')
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateGroups(req, res, next) {
+    try {
+      const result = await this.updateUserGroupsUseCase.execute(
+        req.params.userId,
+        req.body,
+        req.user
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(
+          result,
+          'User kiosk groups updated successfully'
+        )
       );
     } catch (error) {
       next(error);
