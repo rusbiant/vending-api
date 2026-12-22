@@ -9,6 +9,7 @@ const {
   updateUserSchema,
   updateUserStatusSchema,
   updateUserGroupsSchema,
+  updateUserOwnerSchema,
 } = require('./schema');
 
 function userRoutes(controller) {
@@ -20,6 +21,7 @@ function userRoutes(controller) {
   router.post('/', validationMiddleware(createUserSchema), controller.create);
   router.get('/', controller.findAll);
   router.get('/:userId', controller.findById);
+  router.put('/:userId/owner', authorize('admin'), validationMiddleware(updateUserOwnerSchema), controller.updateOwner);
   router.put('/:userId', validationMiddleware(updateUserSchema), controller.update);
   router.put('/:userId/groups', validationMiddleware(updateUserGroupsSchema), controller.updateGroups);
   router.patch('/:userId/status', validationMiddleware(updateUserStatusSchema), controller.updateStatus);

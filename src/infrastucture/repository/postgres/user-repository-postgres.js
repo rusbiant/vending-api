@@ -196,8 +196,9 @@ class UserRepositoryPostgres extends UserRepository {
 
       await client.query('COMMIT');
 
+      // Gunakan toJSON agar passwordHash tidak terekspos.
       return {
-        ...mapDBtoModel(user),
+        ...mapDBtoModel(user).toJSON(),
         groupIds,
       };
     } catch (error) {
@@ -355,15 +356,18 @@ class UserRepositoryPostgres extends UserRepository {
   }
 
   /**
-   * Update Operator group assignments.
+   * Update group assignments.
    *
    * Admin:
-   * - Can update any Operator.
-   * - Groups must belong to the Operator's Owner.
+   * - Can update groups for Owner and Operator.
    *
    * Owner:
-   * - Can update only their own Operators.
-   * - Groups must belong to that Owner.
+   * - Can update groups for their own Operators only.
+   *
+   * Rules:
+   * - Operator groups must belong to their Owner.
+   * - Owner groups cannot be removed while still assigned
+   *   to one of their Operators.
    */
   async updateGroups(userId, groupIds, actor) {
     const client = await this.pool.connect();
@@ -387,23 +391,8 @@ class UserRepositoryPostgres extends UserRepository {
         throw new ClientError('User not found', 404);
       }
 
-      if (!['admin', 'owner'].includes(actor.role)) {
+      if (!actor || !['admin', 'owner'].includes(actor.role)) {
         throw new ClientError('Access denied', 403);
-      }
-
-      if (target.role !== 'operator') {
-        throw new ClientError(
-          'Groups can only be updated for operators',
-          400
-        );
-      }
-
-      // Owner hanya boleh mengelola Operator miliknya sendiri.
-      if (
-        actor.role === 'owner' &&
-        target.owner_id !== actor.userId
-      ) {
-        throw new ClientError('User not found', 404);
       }
 
       const uniqueGroupIds = [...new Set(groupIds || [])];
@@ -411,6 +400,56 @@ class UserRepositoryPostgres extends UserRepository {
       if (uniqueGroupIds.length === 0) {
         throw new ClientError(
           'At least one kiosk group is required',
+          400
+        );
+      }
+
+      // Owner hanya boleh mengelola Operator miliknya sendiri.
+      if (target.role === 'operator') {
+        if (
+          actor.role === 'owner' &&
+          target.owner_id !== actor.userId
+        ) {
+          throw new ClientError('User not found', 404);
+        }
+
+        if (!target.owner_id) {
+          throw new InvariantError(
+            'Operator must have an owner'
+          );
+        }
+
+        /*
+         * Lock Owner dengan FOR SHARE.
+         * Ini mencegah perubahan group Owner secara bersamaan
+         * ketika assignment group Operator sedang diperbarui.
+         */
+        const ownerResult = await client.query(
+          `
+            SELECT user_id
+            FROM pandora.users
+            WHERE user_id = $1
+              AND role = 'owner'
+              AND is_active = TRUE
+            FOR SHARE
+          `,
+          [target.owner_id]
+        );
+
+        if (!ownerResult.rows[0]) {
+          throw new ClientError(
+            'Operator owner not found or inactive',
+            400
+          );
+        }
+      } else if (target.role === 'owner') {
+        // Hanya Admin yang boleh mengubah group Owner.
+        if (actor.role !== 'admin') {
+          throw new ClientError('Access denied', 403);
+        }
+      } else {
+        throw new ClientError(
+          'Groups can only be updated for owners or operators',
           400
         );
       }
@@ -433,22 +472,51 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
-      // Group Operator harus berasal dari Owner-nya.
-      const ownerGroups = await client.query(
-        `
-          SELECT group_id
-          FROM pandora.user_kiosk_group
-          WHERE user_id = $1
-            AND group_id = ANY($2::uuid[])
-        `,
-        [target.owner_id, uniqueGroupIds]
-      );
-
-      if (ownerGroups.rows.length !== uniqueGroupIds.length) {
-        throw new ClientError(
-          'All operator groups must belong to the operator owner',
-          403
+      if (target.role === 'operator') {
+        // Group Operator harus berasal dari Owner-nya.
+        const ownerGroups = await client.query(
+          `
+            SELECT group_id
+            FROM pandora.user_kiosk_group
+            WHERE user_id = $1
+              AND group_id = ANY($2::uuid[])
+          `,
+          [target.owner_id, uniqueGroupIds]
         );
+
+        if (ownerGroups.rows.length !== uniqueGroupIds.length) {
+          throw new ClientError(
+            'All operator groups must belong to the operator owner',
+            403
+          );
+        }
+      }
+
+      if (target.role === 'owner') {
+        /*
+         * Cegah penghapusan group Owner yang masih digunakan
+         * oleh salah satu Operator miliknya.
+         */
+        const assignedOperatorGroup = await client.query(
+          `
+            SELECT opg.group_id
+            FROM pandora.users op
+            INNER JOIN pandora.user_kiosk_group opg
+              ON opg.user_id = op.user_id
+            WHERE op.role = 'operator'
+              AND op.owner_id = $1
+              AND NOT (opg.group_id = ANY($2::uuid[]))
+            LIMIT 1
+          `,
+          [userId, uniqueGroupIds]
+        );
+
+        if (assignedOperatorGroup.rows[0]) {
+          throw new ClientError(
+            'Cannot remove a group that is still assigned to an operator. Update the operator groups first.',
+            409
+          );
+        }
       }
 
       // Hapus assignment sebelumnya.
@@ -498,7 +566,7 @@ class UserRepositoryPostgres extends UserRepository {
       const row = updatedResult.rows[0];
 
       return {
-        ...mapDBtoModel(row),
+        ...mapDBtoModel(row).toJSON(),
         groupIds: row.group_ids || [],
       };
     } catch (error) {
@@ -558,6 +626,7 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
+      // Validasi Owner tujuan.
       const ownerResult = await client.query(
         `
           SELECT user_id
@@ -586,6 +655,7 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
+      // Validasi group aktif.
       const activeGroups = await client.query(
         `
           SELECT group_id
@@ -603,7 +673,7 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
-      // Validasi group harus milik Owner tujuan.
+      // Validasi group harus dimiliki Owner tujuan.
       const ownerGroups = await client.query(
         `
           SELECT group_id
@@ -680,7 +750,7 @@ class UserRepositoryPostgres extends UserRepository {
       const row = updatedResult.rows[0];
 
       return {
-        ...mapDBtoModel(row),
+        ...mapDBtoModel(row).toJSON(),
         groupIds: row.group_ids || [],
       };
     } catch (error) {
@@ -740,7 +810,7 @@ class UserRepositoryPostgres extends UserRepository {
     const result = await this.pool.query(query, values);
 
     return result.rows.map((row) => ({
-      ...mapDBtoModel(row),
+      ...mapDBtoModel(row).toJSON(),
       groupIds: row.group_ids || [],
     }));
   }
@@ -803,7 +873,7 @@ class UserRepositoryPostgres extends UserRepository {
     }
 
     return {
-      ...mapDBtoModel(row),
+      ...mapDBtoModel(row).toJSON(),
       groupIds: row.group_ids || [],
     };
   }

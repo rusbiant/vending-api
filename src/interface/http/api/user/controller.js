@@ -8,6 +8,7 @@ class UserController {
     updateUserUseCase,
     updateUserStatusUseCase,
     updateUserGroupsUseCase,
+    updateUserOwnerUseCase
   }) {
     this.createUserUseCase = createUserUseCase;
     this.getAllUserUseCase = getAllUserUseCase;
@@ -15,6 +16,7 @@ class UserController {
     this.updateUserUseCase = updateUserUseCase;
     this.updateUserStatusUseCase = updateUserStatusUseCase;
     this.updateUserGroupsUseCase = updateUserGroupsUseCase;
+    this.updateUserOwnerUseCase = updateUserOwnerUseCase;
 
     this.create = this.create.bind(this);
     this.findAll = this.findAll.bind(this);
@@ -22,6 +24,7 @@ class UserController {
     this.update = this.update.bind(this);
     this.updateStatus = this.updateStatus.bind(this);
     this.updateGroups = this.updateGroups.bind(this);
+    this.updateOwner = this.updateOwner.bind(this);
   }
 
   async create(req, res, next) {
@@ -107,6 +110,25 @@ class UserController {
         ApiResponse.success(
           result,
           'User kiosk groups updated successfully'
+        )
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateOwner(req, res, next) {
+    try {
+      const result = await this.updateUserOwnerUseCase.execute(
+        req.params.userId,
+        req.body,
+        req.user
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(
+          result,
+          'Operator owner updated successfully'
         )
       );
     } catch (error) {

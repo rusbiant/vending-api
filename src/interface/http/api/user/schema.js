@@ -36,9 +36,22 @@ const updateUserGroupsSchema = Joi.object({
     .required(),
 });
 
+const updateUserOwnerSchema = Joi.object({
+  ownerId: Joi.string().guid({
+    version: ['uuidv4', 'uuidv5'],
+  }).required(),
+
+  groupIds: Joi.array()
+    .items(Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }))
+    .min(1)
+    .unique()
+    .required(),
+});
+
 module.exports = {
   createUserSchema,
   updateUserSchema,
   updateUserStatusSchema,
-  updateUserGroupsSchema
+  updateUserGroupsSchema,
+  updateUserOwnerSchema
 };

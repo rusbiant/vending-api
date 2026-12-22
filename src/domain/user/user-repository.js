@@ -34,6 +34,10 @@ class UserRepository {
   async updateGroups(userId, groupIds, actor) {
     throw new Error('USER_REPOSITORY.METHOD_NOT_IMPLEMENTED');
   }
+
+  async updateOwner(userId, ownerId, groupIds, actor) {
+  throw new Error('USER_REPOSITORY.METHOD_NOT_IMPLEMENTED');
+}
 }
 
 module.exports = UserRepository;

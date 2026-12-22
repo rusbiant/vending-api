@@ -18,6 +18,7 @@ const GetUserByIdUseCase = require('../application/usecase/user/get-user-by-id-u
 const UpdateUserUseCase = require('../application/usecase/user/update-user-usecase');
 const UpdateUserStatusUseCase = require('../application/usecase/user/update-user-status-usecase');
 const UpdateUserGroupsUseCase = require('../application/usecase/user/update-user-groups-usecase');
+const UpdateUserOwnerUseCase = require('../application/usecase/user/update-user-owner-usecase');
 
 // Auth UseCases
 const LoginUseCase = require('../application/usecase/auth/login-usecase');
@@ -101,6 +102,7 @@ const getUserByIdUseCase = new GetUserByIdUseCase({ userRepository });
 const updateUserUseCase = new UpdateUserUseCase({ userRepository });
 const updateUserStatusUseCase = new UpdateUserStatusUseCase({ userRepository });
 const updateUserGroupsUseCase = new UpdateUserGroupsUseCase({ userRepository });
+const updateUserOwnerUseCase = new UpdateUserOwnerUseCase({ userRepository });
 
 const loginUseCase = new LoginUseCase({ userRepository });
 
@@ -167,7 +169,13 @@ const updateVoucherGroupStatusUseCase = new UpdateVoucherGroupStatusUseCase({ vo
 
 // Controller Instances
 const userController = new UserController({
-  createUserUseCase, getAllUserUseCase, getUserByIdUseCase, updateUserUseCase, updateUserStatusUseCase, updateUserGroupsUseCase,
+  createUserUseCase,
+  getAllUserUseCase,
+  getUserByIdUseCase,
+  updateUserUseCase,
+  updateUserStatusUseCase,
+  updateUserGroupsUseCase,
+  updateUserOwnerUseCase
 });
 const authController = new AuthController({
   loginUseCase, getUserByIdUseCase,
@@ -237,6 +245,7 @@ module.exports = {
   updateUserUseCase,
   updateUserStatusUseCase,
   updateUserGroupsUseCase,
+  updateUserOwnerUseCase,
 
   // Auth
   loginUseCase,
