@@ -4,7 +4,13 @@ const createUserSchema = Joi.object({
   fullName: Joi.string().trim().min(2).max(150).required(),
   email: Joi.string().trim().email().max(255).required(),
   password: Joi.string().min(8).max(128).required(),
-  role: Joi.string().valid('admin', 'owner', 'operator'),
+
+  role: Joi.string().valid('owner', 'operator'),
+
+  ownerId: Joi.string().guid({
+    version: ['uuidv4', 'uuidv5'],
+  }),
+
   groupIds: Joi.array()
     .items(Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }))
     .min(1)

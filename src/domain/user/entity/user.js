@@ -12,6 +12,7 @@ class User {
     createdAt = null,
     updatedAt = null,
     groupIds = [],
+    ownerId = null,
   }) {
     if (!fullName || !String(fullName).trim()) {
       throw new Error('USER.FULL_NAME_REQUIRED');
@@ -35,6 +36,7 @@ class User {
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
     this.groupIds = [...new Set(groupIds)];
+    this.ownerId = ownerId;
   }
 
   isAdmin() {
@@ -80,6 +82,7 @@ class User {
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
       groupIds: this.groupIds,
+      ownerId: this.ownerId,
     };
   }
 }

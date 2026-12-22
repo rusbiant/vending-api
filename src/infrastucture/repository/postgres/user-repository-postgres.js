@@ -1,7 +1,11 @@
+
 const pool = require('../../database/postgres');
 const UserRepository = require('../../../domain/user/user-repository');
 const mapDBtoModel = require('../../util/user');
-const { InvariantError, ClientError } = require('../../../common/exception');
+const {
+  InvariantError,
+  ClientError,
+} = require('../../../common/exception');
 
 class UserRepositoryPostgres extends UserRepository {
   constructor(database = pool) {
@@ -9,6 +13,17 @@ class UserRepositoryPostgres extends UserRepository {
     this.pool = database;
   }
 
+  /**
+   * Create User
+   *
+   * Admin:
+   * - Can create Owner.
+   * - Can create Operator with a selected Owner.
+   *
+   * Owner:
+   * - Can create Operator only.
+   * - The created Operator automatically belongs to that Owner.
+   */
   async create(data) {
     const client = await this.pool.connect();
 
@@ -18,7 +33,13 @@ class UserRepositoryPostgres extends UserRepository {
       const groupIds = [...new Set(data.groupIds || [])];
 
       if (groupIds.length === 0) {
-        throw new InvariantError('At least one kiosk group is required');
+        throw new InvariantError(
+          'At least one kiosk group is required'
+        );
+      }
+
+      if (!['owner', 'operator'].includes(data.role)) {
+        throw new ClientError('Invalid user role', 400);
       }
 
       // Pastikan seluruh group tersedia dan aktif.
@@ -39,26 +60,86 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
-      // Owner hanya boleh menggunakan group miliknya sendiri.
+      // Tentukan Owner dari pembuat atau Owner yang dipilih Admin.
+      let ownerId = data.ownerId || null;
+
       if (data.createdByRole === 'owner') {
-        const ownerGroupResult = await client.query(
+        if (data.role !== 'operator') {
+          throw new ClientError(
+            'Owner can only create operators',
+            403
+          );
+        }
+
+        if (ownerId && ownerId !== data.createdBy) {
+          throw new ClientError(
+            'Owner cannot assign another owner',
+            403
+          );
+        }
+
+        ownerId = data.createdBy;
+      } else if (data.createdByRole === 'admin') {
+        if (data.role === 'operator' && !ownerId) {
+          throw new ClientError(
+            'Operator must have an owner',
+            400
+          );
+        }
+
+        if (data.role === 'owner' && ownerId) {
+          throw new ClientError(
+            'Owner cannot have an owner ID',
+            400
+          );
+        }
+      } else {
+        throw new ClientError('Access denied', 403);
+      }
+
+      // Validasi Owner untuk Operator.
+      if (data.role === 'operator') {
+        const ownerResult = await client.query(
+          `
+            SELECT user_id
+            FROM pandora.users
+            WHERE user_id = $1
+              AND role = 'owner'
+              AND is_active = TRUE
+            FOR SHARE
+          `,
+          [ownerId]
+        );
+
+        if (!ownerResult.rows[0]) {
+          throw new ClientError(
+            'Owner not found or inactive',
+            400
+          );
+        }
+
+        // Semua group Operator harus dimiliki Owner.
+        const ownerGroups = await client.query(
           `
             SELECT group_id
             FROM pandora.user_kiosk_group
             WHERE user_id = $1
               AND group_id = ANY($2::uuid[])
           `,
-          [data.createdBy, groupIds]
+          [ownerId, groupIds]
         );
 
-        if (ownerGroupResult.rows.length !== groupIds.length) {
+        if (ownerGroups.rows.length !== groupIds.length) {
           throw new ClientError(
-            'You can only assign kiosk groups that belong to your account',
+            'All operator groups must belong to the selected owner',
             403
           );
         }
-      } else if (data.createdByRole !== 'admin') {
-        throw new ClientError('Access denied', 403);
+      } else if (ownerId) {
+        throw new ClientError(
+          'Owner cannot have an owner ID',
+          400
+        );
       }
 
       // Buat user.
@@ -69,11 +150,21 @@ class UserRepositoryPostgres extends UserRepository {
             email,
             password_hash,
             role,
+            owner_id,
             is_active,
             created_at,
             updated_at
           )
-          VALUES ($1, LOWER($2), $3, $4, $5, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          VALUES (
+            $1,
+            LOWER($2),
+            $3,
+            $4,
+            $5,
+            $6,
+            CURRENT_TIMESTAMP,
+            CURRENT_TIMESTAMP
+          )
           RETURNING *
         `,
         [
@@ -81,6 +172,7 @@ class UserRepositoryPostgres extends UserRepository {
           data.email,
           data.passwordHash,
           data.role,
+          ownerId,
           data.isActive ?? true,
         ]
       );
@@ -117,48 +209,57 @@ class UserRepositoryPostgres extends UserRepository {
   }
 
   async findAll() {
-    const query = `
-      SELECT *
-      FROM pandora.users
-      ORDER BY created_at DESC
-    `;
-
-    const result = await this.pool.query(query);
+    const result = await this.pool.query(
+      `
+        SELECT *
+        FROM pandora.users
+        ORDER BY created_at DESC
+      `
+    );
 
     return result.rows.map(mapDBtoModel);
   }
 
   async findById(userId) {
-    const query = `
-      SELECT *
-      FROM pandora.users
-      WHERE user_id = $1
-      LIMIT 1
-    `;
-
-    const result = await this.pool.query(query, [userId]);
+    const result = await this.pool.query(
+      `
+        SELECT *
+        FROM pandora.users
+        WHERE user_id = $1
+        LIMIT 1
+      `,
+      [userId]
+    );
 
     return mapDBtoModel(result.rows[0]);
   }
 
+  /**
+   * Digunakan untuk proses authentication.
+   * Mengembalikan raw row karena membutuhkan password_hash.
+   */
   async findByEmail(email) {
-    const query = `
-      SELECT *
-      FROM pandora.users
-      WHERE LOWER(email) = LOWER($1)
-      LIMIT 1
-    `;
-
-    const result = await this.pool.query(query, [email]);
+    const result = await this.pool.query(
+      `
+        SELECT *
+        FROM pandora.users
+        WHERE LOWER(email) = LOWER($1)
+        LIMIT 1
+      `,
+      [email]
+    );
 
     return result.rows[0] || null;
   }
 
+  /**
+   * Update profile.
+   * Role tidak boleh diubah melalui method ini.
+   */
   async update(userId, data) {
     const allowedFields = {
       fullName: 'full_name',
       email: 'email',
-      role: 'role',
     };
 
     const entries = Object.entries(data).filter(
@@ -174,7 +275,9 @@ class UserRepositoryPostgres extends UserRepository {
 
     const setClauses = entries.map(([key, value], index) => {
       values.push(
-        key === 'email' ? String(value).toLowerCase() : value
+        key === 'email'
+          ? String(value).trim().toLowerCase()
+          : value
       );
 
       return `${allowedFields[key]} = $${index + 1}`;
@@ -185,80 +288,92 @@ class UserRepositoryPostgres extends UserRepository {
 
     values.push(userId);
 
-    const query = `
-      UPDATE pandora.users
-      SET ${setClauses.join(', ')}
-      WHERE user_id = $${values.length}
-      RETURNING user_id
-    `;
+    const result = await this.pool.query(
+      `
+        UPDATE pandora.users
+        SET ${setClauses.join(', ')}
+        WHERE user_id = $${values.length}
+        RETURNING user_id
+      `,
+      values
+    );
 
-    const result = await this.pool.query(query, values);
-
-    if (!result.rows[0]) return null;
+    if (!result.rows[0]) {
+      return null;
+    }
 
     return this.findById(userId);
   }
 
   async updateStatus(userId, isActive) {
-    const query = `
-      UPDATE pandora.users
-      SET
-        is_active = $1,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE user_id = $2
-      RETURNING user_id
-    `;
+    const result = await this.pool.query(
+      `
+        UPDATE pandora.users
+        SET
+          is_active = $1,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = $2
+        RETURNING user_id
+      `,
+      [isActive, userId]
+    );
 
-    const result = await this.pool.query(query, [
-      isActive,
-      userId,
-    ]);
-
-    if (!result.rows[0]) return null;
+    if (!result.rows[0]) {
+      return null;
+    }
 
     return this.findById(userId);
   }
 
   async updatePassword(userId, passwordHash) {
-    const query = `
-      UPDATE pandora.users
-      SET
-        password_hash = $1,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE user_id = $2
-      RETURNING user_id
-    `;
-
-    const result = await this.pool.query(query, [
-      passwordHash,
-      userId,
-    ]);
+    const result = await this.pool.query(
+      `
+        UPDATE pandora.users
+        SET
+          password_hash = $1,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = $2
+        RETURNING user_id
+      `,
+      [passwordHash, userId]
+    );
 
     return result.rows[0] || null;
   }
 
   async updateLastLogin(userId) {
-    const query = `
-      UPDATE pandora.users
-      SET
-        last_login_at = CURRENT_TIMESTAMP,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE user_id = $1
-    `;
-
-    await this.pool.query(query, [userId]);
+    await this.pool.query(
+      `
+        UPDATE pandora.users
+        SET
+          last_login_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = $1
+      `,
+      [userId]
+    );
   }
 
+  /**
+   * Update Operator group assignments.
+   *
+   * Admin:
+   * - Can update any Operator.
+   * - Groups must belong to the Operator's Owner.
+   *
+   * Owner:
+   * - Can update only their own Operators.
+   * - Groups must belong to that Owner.
+   */
   async updateGroups(userId, groupIds, actor) {
     const client = await this.pool.connect();
 
     try {
       await client.query('BEGIN');
 
-      // Pastikan user target tersedia dan kunci record selama proses.
       const targetResult = await client.query(
         `
-          SELECT user_id, role
+          SELECT user_id, role, owner_id
           FROM pandora.users
           WHERE user_id = $1
           FOR UPDATE
@@ -272,37 +387,26 @@ class UserRepositoryPostgres extends UserRepository {
         throw new ClientError('User not found', 404);
       }
 
-      // OWNER hanya dapat mengatur OPERATOR.
-      if (actor.role === 'owner') {
-        if (target.role !== 'operator') {
-          throw new ClientError(
-            'You can only manage operators',
-            403
-          );
-        }
-
-        // Target harus berbagi minimal satu group yang sedang dimiliki owner.
-        const accessResult = await client.query(
-          `
-            SELECT 1
-            FROM pandora.user_kiosk_group target_group
-            INNER JOIN pandora.user_kiosk_group owner_group
-              ON owner_group.group_id = target_group.group_id
-            WHERE target_group.user_id = $1
-              AND owner_group.user_id = $2
-            LIMIT 1
-          `,
-          [userId, actor.userId]
-        );
-
-        if (!accessResult.rows[0]) {
-          throw new ClientError('User not found', 404);
-        }
-      } else if (actor.role !== 'admin') {
+      if (!['admin', 'owner'].includes(actor.role)) {
         throw new ClientError('Access denied', 403);
       }
 
-      const uniqueGroupIds = [...new Set(groupIds)];
+      if (target.role !== 'operator') {
+        throw new ClientError(
+          'Groups can only be updated for operators',
+          400
+        );
+      }
+
+      // Owner hanya boleh mengelola Operator miliknya sendiri.
+      if (
+        actor.role === 'owner' &&
+        target.owner_id !== actor.userId
+      ) {
+        throw new ClientError('User not found', 404);
+      }
+
+      const uniqueGroupIds = [...new Set(groupIds || [])];
 
       if (uniqueGroupIds.length === 0) {
         throw new ClientError(
@@ -311,7 +415,7 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
-      // Semua group tujuan harus tersedia dan aktif.
+      // Pastikan seluruh group aktif.
       const activeGroups = await client.query(
         `
           SELECT group_id
@@ -329,27 +433,25 @@ class UserRepositoryPostgres extends UserRepository {
         );
       }
 
-      // OWNER hanya boleh menetapkan group yang terhubung ke akunnya.
-      if (actor.role === 'owner') {
-        const ownerGroups = await client.query(
-          `
-            SELECT group_id
-            FROM pandora.user_kiosk_group
-            WHERE user_id = $1
-              AND group_id = ANY($2::uuid[])
-          `,
-          [actor.userId, uniqueGroupIds]
-        );
+      // Group Operator harus berasal dari Owner-nya.
+      const ownerGroups = await client.query(
+        `
+          SELECT group_id
+          FROM pandora.user_kiosk_group
+          WHERE user_id = $1
+            AND group_id = ANY($2::uuid[])
+        `,
+        [target.owner_id, uniqueGroupIds]
+      );
 
-        if (ownerGroups.rows.length !== uniqueGroupIds.length) {
-          throw new ClientError(
-            'You can only assign kiosk groups that belong to your account',
-            403
-          );
-        }
+      if (ownerGroups.rows.length !== uniqueGroupIds.length) {
+        throw new ClientError(
+          'All operator groups must belong to the operator owner',
+          403
+        );
       }
 
-      // Ganti seluruh assignment group dalam transaksi yang sama.
+      // Hapus assignment sebelumnya.
       await client.query(
         `
           DELETE FROM pandora.user_kiosk_group
@@ -358,6 +460,7 @@ class UserRepositoryPostgres extends UserRepository {
         [userId]
       );
 
+      // Simpan assignment baru.
       for (const groupId of uniqueGroupIds) {
         await client.query(
           `
@@ -376,9 +479,13 @@ class UserRepositoryPostgres extends UserRepository {
         `
           SELECT
             u.*,
-            ARRAY_AGG(ukg.group_id) AS group_ids
+            COALESCE(
+              ARRAY_AGG(ukg.group_id)
+                FILTER (WHERE ukg.group_id IS NOT NULL),
+              ARRAY[]::uuid[]
+            ) AS group_ids
           FROM pandora.users u
-          INNER JOIN pandora.user_kiosk_group ukg
+          LEFT JOIN pandora.user_kiosk_group ukg
             ON ukg.user_id = u.user_id
           WHERE u.user_id = $1
           GROUP BY u.user_id
@@ -402,6 +509,192 @@ class UserRepositoryPostgres extends UserRepository {
     }
   }
 
+  /**
+   * Transfer Operator to another Owner.
+   *
+   * Hanya Admin yang boleh melakukan transfer.
+   * Update owner_id dan group assignments bersifat atomic.
+   */
+  async updateOwner(userId, ownerId, groupIds, actor) {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      if (!actor || actor.role !== 'admin') {
+        throw new ClientError(
+          'Only admin can transfer operator ownership',
+          403
+        );
+      }
+
+      const targetResult = await client.query(
+        `
+          SELECT user_id, role, owner_id
+          FROM pandora.users
+          WHERE user_id = $1
+          FOR UPDATE
+        `,
+        [userId]
+      );
+
+      const target = targetResult.rows[0];
+
+      if (!target) {
+        throw new ClientError('User not found', 404);
+      }
+
+      if (target.role !== 'operator') {
+        throw new ClientError(
+          'Only operators can be transferred',
+          400
+        );
+      }
+
+      if (!ownerId) {
+        throw new ClientError(
+          'Operator must have an owner',
+          400
+        );
+      }
+
+      const ownerResult = await client.query(
+        `
+          SELECT user_id
+          FROM pandora.users
+          WHERE user_id = $1
+            AND role = 'owner'
+            AND is_active = TRUE
+          FOR SHARE
+        `,
+        [ownerId]
+      );
+
+      if (!ownerResult.rows[0]) {
+        throw new ClientError(
+          'Owner not found or inactive',
+          400
+        );
+      }
+
+      const uniqueGroupIds = [...new Set(groupIds || [])];
+
+      if (uniqueGroupIds.length === 0) {
+        throw new ClientError(
+          'At least one kiosk group is required',
+          400
+        );
+      }
+
+      const activeGroups = await client.query(
+        `
+          SELECT group_id
+          FROM pandora.kiosk_group
+          WHERE group_id = ANY($1::uuid[])
+            AND is_active = TRUE
+        `,
+        [uniqueGroupIds]
+      );
+
+      if (activeGroups.rows.length !== uniqueGroupIds.length) {
+        throw new ClientError(
+          'One or more kiosk groups are invalid or inactive',
+          400
+        );
+      }
+
+      // Validasi group harus milik Owner tujuan.
+      const ownerGroups = await client.query(
+        `
+          SELECT group_id
+          FROM pandora.user_kiosk_group
+          WHERE user_id = $1
+            AND group_id = ANY($2::uuid[])
+        `,
+        [ownerId, uniqueGroupIds]
+      );
+
+      if (ownerGroups.rows.length !== uniqueGroupIds.length) {
+        throw new ClientError(
+          'All operator groups must belong to the destination owner',
+          403
+        );
+      }
+
+      // Pindahkan Operator ke Owner baru.
+      await client.query(
+        `
+          UPDATE pandora.users
+          SET
+            owner_id = $1,
+            updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = $2
+        `,
+        [ownerId, userId]
+      );
+
+      // Hapus seluruh group lama.
+      await client.query(
+        `
+          DELETE FROM pandora.user_kiosk_group
+          WHERE user_id = $1
+        `,
+        [userId]
+      );
+
+      // Masukkan group milik Owner baru.
+      for (const groupId of uniqueGroupIds) {
+        await client.query(
+          `
+            INSERT INTO pandora.user_kiosk_group (
+              user_id,
+              group_id,
+              created_at
+            )
+            VALUES ($1, $2, CURRENT_TIMESTAMP)
+          `,
+          [userId, groupId]
+        );
+      }
+
+      const updatedResult = await client.query(
+        `
+          SELECT
+            u.*,
+            COALESCE(
+              ARRAY_AGG(ukg.group_id)
+                FILTER (WHERE ukg.group_id IS NOT NULL),
+              ARRAY[]::uuid[]
+            ) AS group_ids
+          FROM pandora.users u
+          LEFT JOIN pandora.user_kiosk_group ukg
+            ON ukg.user_id = u.user_id
+          WHERE u.user_id = $1
+          GROUP BY u.user_id
+        `,
+        [userId]
+      );
+
+      await client.query('COMMIT');
+
+      const row = updatedResult.rows[0];
+
+      return {
+        ...mapDBtoModel(row),
+        groupIds: row.group_ids || [],
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Admin melihat semua user.
+   * Owner hanya melihat Operator dengan owner_id miliknya.
+   */
   async findAllVisible(actor) {
     let query;
     let values = [];
@@ -426,20 +719,15 @@ class UserRepositoryPostgres extends UserRepository {
         SELECT
           u.*,
           COALESCE(
-            ARRAY_AGG(DISTINCT target_group.group_id)
-              FILTER (WHERE target_group.group_id IS NOT NULL),
+            ARRAY_AGG(DISTINCT ukg.group_id)
+              FILTER (WHERE ukg.group_id IS NOT NULL),
             ARRAY[]::uuid[]
           ) AS group_ids
         FROM pandora.users u
-        INNER JOIN pandora.user_kiosk_group target_group
-          ON target_group.user_id = u.user_id
+        LEFT JOIN pandora.user_kiosk_group ukg
+          ON ukg.user_id = u.user_id
         WHERE u.role = 'operator'
-          AND EXISTS (
-            SELECT 1
-            FROM pandora.user_kiosk_group owner_group
-            WHERE owner_group.user_id = $1
-              AND owner_group.group_id = target_group.group_id
-          )
+          AND u.owner_id = $1
         GROUP BY u.user_id
         ORDER BY u.created_at DESC
       `;
@@ -457,6 +745,10 @@ class UserRepositoryPostgres extends UserRepository {
     }));
   }
 
+  /**
+   * Admin dapat melihat semua user.
+   * Owner hanya dapat melihat Operator miliknya sendiri.
+   */
   async findByIdVisible(userId, actor) {
     let query;
     let values;
@@ -483,18 +775,17 @@ class UserRepositoryPostgres extends UserRepository {
       query = `
         SELECT
           u.*,
-          ARRAY_AGG(DISTINCT target_group.group_id) AS group_ids
+          COALESCE(
+            ARRAY_AGG(DISTINCT ukg.group_id)
+              FILTER (WHERE ukg.group_id IS NOT NULL),
+            ARRAY[]::uuid[]
+          ) AS group_ids
         FROM pandora.users u
-        INNER JOIN pandora.user_kiosk_group target_group
-          ON target_group.user_id = u.user_id
+        LEFT JOIN pandora.user_kiosk_group ukg
+          ON ukg.user_id = u.user_id
         WHERE u.user_id = $1
           AND u.role = 'operator'
-          AND EXISTS (
-            SELECT 1
-            FROM pandora.user_kiosk_group owner_group
-            WHERE owner_group.user_id = $2
-              AND owner_group.group_id = target_group.group_id
-          )
+          AND u.owner_id = $2
         GROUP BY u.user_id
         LIMIT 1
       `;
@@ -507,7 +798,9 @@ class UserRepositoryPostgres extends UserRepository {
     const result = await this.pool.query(query, values);
     const row = result.rows[0];
 
-    if (!row) return null;
+    if (!row) {
+      return null;
+    }
 
     return {
       ...mapDBtoModel(row),
@@ -515,6 +808,9 @@ class UserRepositoryPostgres extends UserRepository {
     };
   }
 
+  /**
+   * Memastikan actor memiliki hak untuk mengelola target user.
+   */
   async canManageUser(userId, actor) {
     if (actor.role === 'admin') {
       const result = await this.pool.query(
@@ -533,18 +829,11 @@ class UserRepositoryPostgres extends UserRepository {
     if (actor.role === 'owner') {
       const result = await this.pool.query(
         `
-          SELECT target.user_id
-          FROM pandora.users target
-          WHERE target.user_id = $1
-            AND target.role = 'operator'
-            AND EXISTS (
-              SELECT 1
-              FROM pandora.user_kiosk_group target_group
-              INNER JOIN pandora.user_kiosk_group owner_group
-                ON owner_group.group_id = target_group.group_id
-              WHERE target_group.user_id = target.user_id
-                AND owner_group.user_id = $2
-            )
+          SELECT user_id
+          FROM pandora.users
+          WHERE user_id = $1
+            AND role = 'operator'
+            AND owner_id = $2
           LIMIT 1
         `,
         [userId, actor.userId]
