@@ -3,10 +3,11 @@ class UpdateKioskTemplatePlanogramUseCase {
     this.kioskRepository = kioskRepository;
   }
 
-  async execute(kioskId, payload) {
-    return await this.kioskRepository.updateTemplatePlanogram(
+  async execute(kioskId, payload, actor) {
+    return this.kioskRepository.updateTemplatePlanogram(
       kioskId,
-      payload
+      payload,
+      actor
     );
   }
 }

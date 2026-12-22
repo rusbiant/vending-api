@@ -25,8 +25,18 @@ const createKioskSchema = Joi.object({
   kiosk_status: Joi.number()
     .integer()
     .required(),
+  
+  groupIds: Joi.array()
+    .items(Joi.string().uuid())
+    .unique()
+    .default([]),
+});
+
+const updateKioskStatusSchema = Joi.object({
+  isActive: Joi.boolean().required(),
 });
 
 module.exports = {
   createKioskSchema,
+  updateKioskStatusSchema
 };

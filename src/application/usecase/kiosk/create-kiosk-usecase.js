@@ -1,21 +1,24 @@
-
 const { randomUUID } = require('crypto');
 
 const CreateKiosk = require('../../../domain/kiosk/entities/create-kiosk');
 const ConflictError = require('../../../common/exception/conflict-error');
+const ClientError = require('../../../common/exception/client-error');
 
 class CreateKioskUseCase {
   constructor(kioskRepository) {
     this.kioskRepository = kioskRepository;
   }
 
-  async execute(payload) {
+  async execute(payload, actor) {
+    if (!actor || !['admin', 'owner'].includes(actor.role)) {
+      throw new ClientError('Access denied', 403);
+    }
+
     const kiosk = new CreateKiosk(payload);
 
-    const existingKiosk =
-      await this.kioskRepository.findByMachineId(
-        kiosk.machine_id
-      );
+    const existingKiosk = await this.kioskRepository.findByMachineId(
+      kiosk.machine_id
+    );
 
     if (existingKiosk) {
       throw new ConflictError('Machine ID already exists');
@@ -39,7 +42,11 @@ class CreateKioskUseCase {
       updated_at: now,
     };
 
-    return await this.kioskRepository.create(data);
+    return this.kioskRepository.createWithGroups(
+      data,
+      payload.groupIds || [],
+      actor
+    );
   }
 }
 

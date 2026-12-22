@@ -29,6 +29,10 @@ class CreateTransactionUseCase {
       throw new NotFoundError('KIOSK.NOT_FOUND');
     }
 
+    if (kiosk.isActive === false) {
+      throw new InvariantError('KIOSK.INACTIVE');
+    }
+
     const paymentMethods = kiosk.paymentMethod || {};
 
     if (paymentMethods[paymentMethod] !== true) {

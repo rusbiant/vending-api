@@ -28,6 +28,7 @@ const CreateKioskUseCase = require('../application/usecase/kiosk/create-kiosk-us
 const GetAllKioskUseCase = require('../application/usecase/kiosk/get-all-kiosk-usecase');
 const UpdateKioskPlanogramTemplateUseCase = require('../application/usecase/kiosk/update-kiosk-template-planogram-usecase');
 const GetKioskTemplatePlanogramUseCase = require('../application/usecase/kiosk/get-kiosk-template-planogram-usecase');
+const UpdateKioskStatusUseCase = require('../application/usecase/kiosk/update-kiosk-status-usecase');
 
 // Product UseCases
 const CreateProductUseCase = require('../application/usecase/product/create-product-usecase');
@@ -111,6 +112,7 @@ const createKioskUseCase = new CreateKioskUseCase(kioskRepository);
 const getAllKioskUseCase = new GetAllKioskUseCase(kioskRepository);
 const updateKioskTemplatePlanogramUseCase = new UpdateKioskPlanogramTemplateUseCase(kioskRepository);
 const getKioskTemplatePlanogramUseCase = new GetKioskTemplatePlanogramUseCase(kioskRepository);
+const updateKioskStatusUseCase = new UpdateKioskStatusUseCase(kioskRepository);
 
 // Product UseCase Instances
 const createProductUseCase = new CreateProductUseCase({ productRepository, storage: r2Storage });
@@ -202,6 +204,7 @@ const kioskController = new KioskController({
   getAllKioskUseCase,
   updateKioskTemplatePlanogramUseCase,
   getKioskTemplatePlanogramUseCase,
+  updateKioskStatusUseCase,
 });
 
 const productController = new ProductController({
@@ -255,6 +258,7 @@ module.exports = {
   getAllKioskUseCase,
   updateKioskTemplatePlanogramUseCase,
   getKioskTemplatePlanogramUseCase,
+  updateKioskStatusUseCase,
 
   // Product UseCases
   createProductUseCase,

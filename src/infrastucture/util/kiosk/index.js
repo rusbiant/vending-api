@@ -7,6 +7,7 @@ const mapDBtoModel = (row) => {
     kioskName: row.kiosk_name,
     location: row.location,
     kioskStatus: row.kiosk_status,
+    isActive: row.is_active,
     paymentMethod: row.payment_method,
     lastActive: row.last_activity,
     lastTransaction: row.last_transaction,

@@ -1,11 +1,14 @@
 class GetKioskTemplatePlanogramUseCase {
-    constructor(kioskRepository){
-        this.kioskRepository = kioskRepository;
-    }
+  constructor(kioskRepository) {
+    this.kioskRepository = kioskRepository;
+  }
 
-    async execute(kioskId) {
-        return await this.kioskRepository.getTemplatePlanogram(kioskId);
-    }
+  async execute(kioskId, actor) {
+    return this.kioskRepository.getTemplatePlanogram(
+      kioskId,
+      actor
+    );
+  }
 }
 
 module.exports = GetKioskTemplatePlanogramUseCase;

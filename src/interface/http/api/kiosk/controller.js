@@ -6,22 +6,27 @@ class KioskController {
     getAllKioskUseCase,
     updateKioskTemplatePlanogramUseCase,
     getKioskTemplatePlanogramUseCase,
+    updateKioskStatusUseCase
    }) {
     this.createKioskUseCase = createKioskUseCase;
     this.getAllKioskUseCase = getAllKioskUseCase;
     this.updateKioskTemplatePlanogramUseCase = updateKioskTemplatePlanogramUseCase;
     this.getKioskTemplatePlanogramUseCase = getKioskTemplatePlanogramUseCase;
+    this.updateKioskStatusUseCase = updateKioskStatusUseCase;
+    this.updateStatus = this.updateStatus.bind(this);
 
     this.createKiosk = this.createKiosk.bind(this);
     this.getAllKiosk = this.getAllKiosk.bind(this);
     this.updateTemplatePlanogram = this.updateTemplatePlanogram.bind(this);
     this.getTemplatePlanogram = this.getTemplatePlanogram.bind(this);
+    this.updateStatus = this.updateStatus.bind(this);
   }
 
   async createKiosk(req, res, next) {
     try {
       const result = await this.createKioskUseCase.execute(
-        req.body
+        req.body,
+        req.user
       );
 
       return res.status(201).json(
@@ -37,9 +42,9 @@ class KioskController {
 
   async getAllKiosk(req, res, next) {
     try {
-      const result = await this.getAllKioskUseCase.execute();
+      const result = await this.getAllKioskUseCase.execute(req.user);
 
-      return res.status(201).json(
+      return res.status(200).json(
         ApiResponse.success(
           result,
           'Get Kiosk successfull'
@@ -54,11 +59,11 @@ class KioskController {
     try {
       const { kioskId } = req.params;
 
-      const result =
-        await this.updateKioskTemplatePlanogramUseCase.execute(
-          kioskId,
-          req.body
-        );
+      const result = await this.updateKioskTemplatePlanogramUseCase.execute(
+        kioskId,
+        req.body,
+        req.user
+      );
 
       if (!result) {
         return res.status(404).json(
@@ -81,8 +86,7 @@ class KioskController {
     try {
       const { kioskId } = req.params;
 
-      const result =
-        await this.getKioskTemplatePlanogramUseCase.execute(kioskId);
+      const result = await this.getKioskTemplatePlanogramUseCase.execute(kioskId, req.user);
 
       if (!result) {
         return res.status(404).json(
@@ -94,6 +98,25 @@ class KioskController {
         ApiResponse.success(
           result,
           'Template Planogram retrieved successfully'
+        )
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateStatus(req, res, next) {
+    try {
+      const result = await this.updateKioskStatusUseCase.execute(
+        req.params.kioskId,
+        req.body.isActive,
+        req.user
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(
+          result,
+          'Kiosk status updated successfully'
         )
       );
     } catch (error) {
